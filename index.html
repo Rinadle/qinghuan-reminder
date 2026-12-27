@@ -16,7 +16,7 @@
   <link rel="manifest" href="./manifest.json" />
   <link rel="apple-touch-icon" sizes="180x180" href="./icons/icon-180.png" />
   <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
-  <link rel="stylesheet" href="./styles.css?v=6" />
+  <link rel="stylesheet" href="./styles.css?v=7" />
 </head>
 <body>
   <div id="app" class="app-shell">
@@ -144,6 +144,7 @@
 
         <div class="wizard-footer">
           <button type="button" class="primary-full-btn" id="step1-next-btn">下一步，选时间</button>
+          <button type="button" class="ghost-full-btn quick-save-btn" id="step1-quick-save-btn" hidden>就按自动配好的，直接记下</button>
         </div>
       </div>
 
@@ -417,33 +418,44 @@
     </div>
   </div>
 
-  <!-- 极简深雾全屏模拟来电界面（含可勾选小清单） -->
+  <!-- 极简深雾全屏模拟来电界面（含先静音看清单 + 多档延迟 + 可勾选小清单） -->
   <div class="call-overlay" id="call-overlay" hidden role="alertdialog" aria-modal="true" aria-labelledby="call-task-title">
     <div class="call-top">
       <p class="call-label" id="call-caller-label">轻唤 · 重要来电</p>
       <h2 class="call-title" id="call-task-title">重要事项</h2>
       <p class="call-note" id="call-task-note"></p>
       <div class="alert-checklist dark" id="call-checklist" hidden></div>
-      <p class="call-timer" id="call-ring-timer">正在响铃 00:00</p>
+      <div class="call-status-row">
+        <p class="call-timer" id="call-ring-timer">正在响铃 00:00</p>
+        <button type="button" class="mute-pill-btn" id="call-mute-btn">先静音</button>
+      </div>
     </div>
 
-    <div class="call-actions">
-      <button type="button" class="call-btn snooze" id="call-snooze-btn">
-        <span class="call-circle">5分</span>
-        <span class="call-btn-text">稍后再打</span>
-      </button>
-      <button type="button" class="call-btn answer" id="call-answer-btn">
-        <span class="call-circle">接听</span>
-        <span class="call-btn-text">我知道了</span>
-      </button>
+    <div class="call-bottom-area">
+      <div class="snooze-options-bar" id="call-snooze-options" hidden>
+        <button type="button" class="snooze-chip" data-call-snooze="5">5 分钟后</button>
+        <button type="button" class="snooze-chip" data-call-snooze="15">15 分钟后</button>
+        <button type="button" class="snooze-chip" data-call-snooze="30">30 分钟后</button>
+      </div>
+      <div class="call-actions">
+        <button type="button" class="call-btn snooze" id="call-snooze-btn">
+          <span class="call-circle">稍后</span>
+          <span class="call-btn-text">推迟再打</span>
+        </button>
+        <button type="button" class="call-btn answer" id="call-answer-btn">
+          <span class="call-circle">接听</span>
+          <span class="call-btn-text">我知道了</span>
+        </button>
+      </div>
     </div>
   </div>
 
-  <!-- 极简纯白顶部短信提醒横幅（含可勾选小清单） -->
+  <!-- 极简纯白顶部短信提醒横幅（含先静音 + 多档延迟 + 可勾选小清单） -->
   <div class="sms-banner" id="sms-banner" hidden role="alert">
     <div class="sms-head">
       <span class="sms-dot"></span>
       <span class="sms-tag" id="sms-tag-label">轻唤 · 重点提醒</span>
+      <button type="button" class="sms-mute-link" id="sms-mute-btn">静音</button>
       <span class="sms-time">刚刚</span>
     </div>
     <div class="sms-body">
@@ -451,8 +463,9 @@
       <p id="sms-task-note"></p>
       <div class="alert-checklist light" id="sms-checklist" hidden></div>
     </div>
-    <div class="sms-actions">
-      <button type="button" class="sms-btn" id="sms-snooze-btn">5 分钟后</button>
+    <div class="sms-actions three-col">
+      <button type="button" class="sms-btn" id="sms-snooze-5-btn">5 分钟后</button>
+      <button type="button" class="sms-btn" id="sms-snooze-15-btn">15 分钟后</button>
       <button type="button" class="sms-btn primary" id="sms-done-btn">好的</button>
     </div>
   </div>
@@ -469,6 +482,6 @@
     <button type="button" class="toast-ok-btn" id="low-done-btn">知道了</button>
   </div>
 
-  <script src="./app.js?v=6"></script>
+  <script src="./app.js?v=7"></script>
 </body>
 </html>

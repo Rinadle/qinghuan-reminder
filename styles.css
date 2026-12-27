@@ -472,6 +472,13 @@ button {
   display: flex;
   justify-content: center;
   pointer-events: none;
+  transition: opacity 0.16s ease, transform 0.16s ease;
+}
+
+body.modal-open .bottom-dock {
+  opacity: 0;
+  transform: translateY(18px);
+  visibility: hidden;
 }
 
 .add-pill-btn {
@@ -951,6 +958,16 @@ button {
   color: var(--text-secondary);
 }
 
+.quick-save-btn {
+  margin-top: 6px;
+  color: var(--text);
+  font-weight: 500;
+}
+
+.quick-save-btn[hidden] {
+  display: none;
+}
+
 /* 极简设置抽屉 */
 .settings-heading {
   margin: 0;
@@ -1320,6 +1337,13 @@ button {
   color: rgba(255, 255, 255, 0.68);
 }
 
+.call-status-row {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
 .call-timer {
   margin: 0;
   font-size: 13.5px;
@@ -1327,10 +1351,54 @@ button {
   font-variant-numeric: tabular-nums;
 }
 
+.mute-pill-btn {
+  padding: 4px 11px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.mute-pill-btn.muted {
+  background: rgba(78, 168, 123, 0.24);
+  border-color: rgba(78, 168, 123, 0.48);
+  color: #b5ebd0;
+}
+
+.call-bottom-area {
+  width: 100%;
+  max-width: 300px;
+  margin-top: 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.snooze-options-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: 18px;
+}
+
+.snooze-options-bar[hidden] {
+  display: none;
+}
+
+.snooze-chip {
+  padding: 7px 13px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: #fff;
+  font-size: 12.5px;
+}
+
 .call-actions {
   width: 100%;
   max-width: 280px;
-  margin-top: 24px;
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -1422,8 +1490,16 @@ button {
 }
 
 .sms-time {
-  margin-left: auto;
   color: var(--text-muted);
+}
+
+.sms-mute-link {
+  margin-left: auto;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--surface-subtle);
+  font-size: 11.5px;
+  color: var(--text-secondary);
 }
 
 .sms-body strong {
@@ -1443,6 +1519,10 @@ button {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 8px;
+}
+
+.sms-actions.three-col {
+  grid-template-columns: 1fr 1fr 1.1fr;
 }
 
 .sms-btn {

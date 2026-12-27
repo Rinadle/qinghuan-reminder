@@ -21,7 +21,8 @@ data class ReminderTask(
     var earlyTriggered: Boolean = false,
     var done: Boolean = false,
     var triggered: Boolean = false,
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    var completedAt: Long? = null
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("id", id)
@@ -36,6 +37,7 @@ data class ReminderTask(
         put("done", done)
         put("triggered", triggered)
         put("createdAt", createdAt)
+        if (completedAt != null) put("completedAt", completedAt)
         val arr = JSONArray()
         checklist.forEach { item ->
             arr.put(JSONObject().apply {
@@ -74,7 +76,8 @@ data class ReminderTask(
                 earlyTriggered = obj.optBoolean("earlyTriggered", false),
                 done = obj.optBoolean("done", false),
                 triggered = obj.optBoolean("triggered", false),
-                createdAt = obj.optLong("createdAt", System.currentTimeMillis())
+                createdAt = obj.optLong("createdAt", System.currentTimeMillis()),
+                completedAt = if (obj.has("completedAt")) obj.optLong("completedAt") else null
             )
         }
 

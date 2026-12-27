@@ -385,10 +385,20 @@
     return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
   }
 
-  function formatTodaySub() {
+  function updateTodayHeader() {
     const d = new Date();
     const days = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
-    return `${d.getMonth() + 1}月${d.getDate()}日 · ${days[d.getDay()]}`;
+    const base = `${d.getMonth() + 1}月${d.getDate()}日 · ${days[d.getDay()]}`;
+    const todayDone = state.tasks.filter((t) => {
+      if (!t.done || !t.completedAt) return false;
+      const cd = new Date(t.completedAt);
+      return cd.getFullYear() === d.getFullYear() && cd.getMonth() === d.getMonth() && cd.getDate() === d.getDate();
+    }).length;
+    const pendingCount = state.tasks.filter((t) => !t.done).length;
+    let tail = '';
+    if (todayDone > 0) tail = ` · 今日已办妥 ${todayDone} 件`;
+    else if (pendingCount === 0) tail = ' · 轻松无待办';
+    $('today-date').textContent = `${base}${tail}`;
   }
 
   function formatDisplayTime(ts) {
@@ -821,6 +831,12 @@
       'END:VCALENDAR'
     ].join('\r\n');
 
+    if (IS_IOS) {
+      const dataUri = `data:text/calendar;charset=utf-8,${encodeURIComponent(ics)}`;
+      window.location.href = dataUri;
+      return;
+    }
+
     const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -858,7 +874,11 @@
 
       callRingSec = 0;
       $('call-ring-timer').textContent = '正在响铃 00:00';
+      $('call-mute-btn').textContent = '先静音';
+      $('call-mute-btn').classList.remove('muted');
+      $('call-snooze-options').hidden = true;
       $('call-overlay').hidden = false;
+      syncModalOpenClass();
       sound.startCallRing(state.settings.ringtone, task.title);
 
       callTimerInterval = setInterval(() => {
@@ -869,6 +889,7 @@
       $('sms-tag-label').textContent = quietNow ? '轻唤 · 夜间静音提醒' : '轻唤 · 重点提醒';
       $('sms-task-title').textContent = task.title;
       $('sms-task-note').textContent = notePreview;
+      $('sms-mute-btn').textContent = quietNow ? '已静音' : '静音';
       renderAlertChecklist($('sms-checklist'), task);
       $('sms-banner').hidden = false;
       if (!quietNow) sound.playSmsAlert(task.title);
@@ -884,6 +905,11 @@
     }
   }
 
+  function syncModalOpenClass() {
+    const anyModal = !$('wizard-backdrop').hidden || !$('settings-backdrop').hidden || !$('call-overlay').hidden;
+    document.body.classList.toggle('modal-open', anyModal);
+  }
+
   function dismissActiveAlerts(clear = true) {
     sound.stopAll();
     if (callTimerInterval) {
@@ -891,8 +917,10 @@
       callTimerInterval = null;
     }
     $('call-overlay').hidden = true;
+    $('call-snooze-options').hidden = true;
     $('sms-banner').hidden = true;
     $('low-toast').hidden = true;
+    syncModalOpenClass();
     if (clear) state.activeAlertTask = null;
   }
 
@@ -935,12 +963,14 @@
       t.triggered = false;
       t.earlyTriggered = false;
       t.done = false;
+      t.completedAt = Date.now();
       if (Array.isArray(t.checklist)) {
         t.checklist = t.checklist.map((item) => ({ ...item, checked: false }));
       }
     } else {
       t.done = true;
       t.triggered = true;
+      t.completedAt = Date.now();
     }
     saveTasks();
     renderTasks();
@@ -1176,7 +1206,7 @@
                 !task.done
                   ? `${IS_IOS ? '<button type="button" class="drawer-btn" data-action="sync-alarm">同步闹钟</button>' : ''}
                      <button type="button" class="drawer-btn" data-action="export-ics">写日历</button>`
-                  : ''
+                  : '<button type="button" class="drawer-btn" data-action="reuse">再来一次</button>'
               }
               <button type="button" class="drawer-btn" data-action="edit">编辑</button>
               <button type="button" class="drawer-btn danger" data-action="delete">删除</button>
@@ -1187,6 +1217,7 @@
       .join('');
 
     updateUpcomingCard();
+    updateTodayHeader();
   }
 
   /* ---------------- 3 步引导式新建 / 编辑 ---------------- */
@@ -1232,32 +1263,38 @@
     const text = $('wizard-title-input').value;
     const parsed = parseNaturalTime(text);
     const hint = $('smart-parse-hint');
+    const quickBtn = $('step1-quick-save-btn');
     if (parsed) {
       state.wizard.parsedDueAt = parsed.dueAt;
       $('smart-parse-text').textContent = `已自动识别时间：${parsed.label}`;
       hint.hidden = false;
+      quickBtn.textContent = `就按 ${parsed.label}，直接记下`;
+      quickBtn.hidden = false;
     } else {
       state.wizard.parsedDueAt = null;
       hint.hidden = true;
+      quickBtn.hidden = !state.wizard.userTouchedTime;
     }
   }
 
-  function openWizard(task = null) {
+  function openWizard(task = null, startStep = 1) {
     sound.unlock();
     state.wizard.lastSavedTask = null;
     state.wizard.parsedDueAt = null;
     state.wizard.userTouchedTime = false;
     $('smart-parse-hint').hidden = true;
+    $('step1-quick-save-btn').hidden = true;
     document.querySelectorAll('#scene-tags .soft-tag').forEach((b) => b.classList.remove('active'));
 
     if (task) {
-      state.wizard.editId = task.id;
-      state.wizard.userTouchedTime = true;
+      state.wizard.editId = task._reuse ? '' : task.id;
+      state.wizard.userTouchedTime = !task._reuse;
       $('wizard-title-input').value = task.title;
       $('wizard-note-input').value = task.note || '';
       $('wizard-note-input').hidden = !task.note;
       $('toggle-note-btn').textContent = task.note ? '收起备注 / 清单' : '+ 加备注或出门小清单（可选）';
-      $('wizard-time-input').value = toDatetimeLocalValue(task.dueAt);
+      const defaultDue = task._reuse ? Date.now() + 15 * 60 * 1000 : task.dueAt;
+      $('wizard-time-input').value = toDatetimeLocalValue(defaultDue);
       $('wizard-repeat-input').value = task.repeat || 'none';
       $('wizard-interval-days').value = task.intervalDays || 3;
       $('wizard-early-toggle').checked = Boolean(task.earlyWarn);
@@ -1280,12 +1317,14 @@
       selectWizardLevel('high');
     }
 
-    setWizardStep(1);
+    setWizardStep(startStep);
     $('wizard-backdrop').hidden = false;
+    syncModalOpenClass();
   }
 
   function closeWizard() {
     $('wizard-backdrop').hidden = true;
+    syncModalOpenClass();
   }
 
   function saveWizardTask() {
@@ -1520,7 +1559,12 @@
       const action = actionEl.getAttribute('data-action');
       if (action === 'toggle-done') {
         task.done = !task.done;
-        if (task.done) task.triggered = true;
+        if (task.done) {
+          task.triggered = true;
+          task.completedAt = Date.now();
+        } else {
+          task.completedAt = null;
+        }
         saveTasks();
         renderTasks();
       } else if (action === 'toggle-expand') {
@@ -1539,8 +1583,10 @@
         syncTaskToiPhoneAlarm(task);
       } else if (action === 'export-ics') {
         exportTasksToIcs([task], `qinghuan-${task.id}.ics`);
+      } else if (action === 'reuse') {
+        openWizard({ ...task, _reuse: true }, 2);
       } else if (action === 'edit') {
-        openWizard(task);
+        openWizard(task, 1);
       } else if (action === 'delete') {
         state.tasks = state.tasks.filter((t) => t.id !== task.id);
         if (state.expandedTaskId === task.id) state.expandedTaskId = null;
@@ -1584,12 +1630,26 @@
       state.wizard.parsedDueAt = null;
       $('smart-parse-text').textContent = `已自动配好：${scene.minutes}分钟后 · ${LEVEL_TEXT[scene.level]}`;
       $('smart-parse-hint').hidden = false;
+      $('step1-quick-save-btn').textContent = `就按 ${scene.minutes}分钟后（${LEVEL_TEXT[scene.level]}），直接记下`;
+      $('step1-quick-save-btn').hidden = false;
 
       $('wizard-repeat-input').value = scene.repeat;
       $('wizard-interval-days').value = scene.intervalDays || 3;
       $('wizard-early-toggle').checked = Boolean(scene.earlyWarn);
       updateRepeatIntervalUI();
       selectWizardLevel(scene.level);
+    });
+
+    $('step1-quick-save-btn').addEventListener('click', () => {
+      const val = $('wizard-title-input').value.trim();
+      if (!val) {
+        $('wizard-title-input').focus();
+        return;
+      }
+      if (state.wizard.parsedDueAt && !state.wizard.userTouchedTime) {
+        $('wizard-time-input').value = toDatetimeLocalValue(state.wizard.parsedDueAt);
+      }
+      saveWizardTask();
     });
 
     $('toggle-note-btn').addEventListener('click', () => {
@@ -1690,12 +1750,17 @@
       updateStandaloneUI();
       updateNotifyUI();
       $('settings-backdrop').hidden = false;
+      syncModalOpenClass();
     });
     $('close-settings-btn').addEventListener('click', () => {
       $('settings-backdrop').hidden = true;
+      syncModalOpenClass();
     });
     $('settings-backdrop').addEventListener('click', (e) => {
-      if (e.target === $('settings-backdrop')) $('settings-backdrop').hidden = true;
+      if (e.target === $('settings-backdrop')) {
+        $('settings-backdrop').hidden = true;
+        syncModalOpenClass();
+      }
     });
 
     $('ringtone-list').addEventListener('click', (e) => {
@@ -1801,10 +1866,30 @@
       if (btn) toggleAlertChecklistItem(Number(btn.getAttribute('data-alert-check-idx')));
     });
 
+    $('call-mute-btn').addEventListener('click', () => {
+      sound.stopAll();
+      $('call-mute-btn').textContent = '已静音';
+      $('call-mute-btn').classList.add('muted');
+    });
+
+    $('call-snooze-btn').addEventListener('click', () => {
+      $('call-snooze-options').hidden = !$('call-snooze-options').hidden;
+    });
+
+    $('call-snooze-options').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-call-snooze]');
+      if (btn) snoozeActiveAlert(Number(btn.getAttribute('data-call-snooze') || 5));
+    });
+
     $('call-answer-btn').addEventListener('click', completeActiveAlert);
-    $('call-snooze-btn').addEventListener('click', () => snoozeActiveAlert(5));
+
+    $('sms-mute-btn').addEventListener('click', () => {
+      sound.stopAll();
+      $('sms-mute-btn').textContent = '已静音';
+    });
     $('sms-done-btn').addEventListener('click', completeActiveAlert);
-    $('sms-snooze-btn').addEventListener('click', () => snoozeActiveAlert(5));
+    $('sms-snooze-5-btn').addEventListener('click', () => snoozeActiveAlert(5));
+    $('sms-snooze-15-btn').addEventListener('click', () => snoozeActiveAlert(15));
     $('low-done-btn').addEventListener('click', completeActiveAlert);
 
     document.addEventListener('visibilitychange', () => {
@@ -1823,8 +1908,8 @@
   }
 
   function init() {
-    $('today-date').textContent = formatTodaySub();
     loadState();
+    updateTodayHeader();
     syncSettingsUI();
     updateStandaloneUI();
     updateAudioUI();

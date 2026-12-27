@@ -44,6 +44,7 @@ class IncomingCallActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private var tts: TextToSpeech? = null
     private var ttsReady = false
     private var isSpeaking = false
+    private var isMuted = false
 
     private val handler = Handler(Looper.getMainLooper())
     private var ringSeconds = 0
@@ -54,8 +55,8 @@ class IncomingCallActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             ringSeconds += 1
             val mm = String.format(Locale.US, "%02d", ringSeconds / 60)
             val ss = String.format(Locale.US, "%02d", ringSeconds % 60)
-            timerView.text = "正在响铃 $mm:$ss"
-            if (!isSpeaking && ringtone?.isPlaying == false) {
+            timerView.text = if (isMuted) "已静音 · 保留清单查看" else "正在响铃 $mm:$ss"
+            if (!isMuted && !isSpeaking && ringtone?.isPlaying == false) {
                 try { ringtone?.play() } catch (_: Exception) {}
             }
             handler.postDelayed(this, 1000)
@@ -194,18 +195,71 @@ class IncomingCallActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             topCol.addView(listBox)
         }
 
+        val statusRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(0, dp(8), 0, 0)
+        }
         timerView = TextView(this).apply {
             text = "正在响铃 00:00"
             textSize = 14f
             setTextColor(Color.parseColor("#E4A1A1"))
             gravity = Gravity.CENTER
-            setPadding(0, dp(8), 0, 0)
         }
-        topCol.addView(timerView)
+        val muteBtn = TextView(this).apply {
+            text = "先静音"
+            textSize = 12f
+            setTextColor(Color.parseColor("#DDFFFFFF"))
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#24FFFFFF"))
+                cornerRadius = dp(99).toFloat()
+            }
+            setPadding(dp(12), dp(5), dp(12), dp(5))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { leftMargin = dp(10) }
+            setOnClickListener {
+                muteAlertsOnly()
+                text = "已静音"
+                setTextColor(Color.parseColor("#B5EBD0"))
+                timerView.text = "已静音 · 保留清单查看"
+            }
+        }
+        statusRow.addView(timerView)
+        statusRow.addView(muteBtn)
+        topCol.addView(statusRow)
         topScroll.addView(topCol)
         root.addView(topScroll)
 
-        // 底部双按钮：稍后再打 / 接听完成
+        // 多档延迟选项栏（点击稍后展开）
+        val snoozeBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            visibility = View.GONE
+            setPadding(0, dp(10), 0, dp(6))
+        }
+        listOf(5 to "5 分钟后", 15 to "15 分钟后", 30 to "30 分钟后").forEach { (mins, lbl) ->
+            val chip = TextView(this).apply {
+                text = lbl
+                textSize = 12.5f
+                setTextColor(Color.WHITE)
+                background = GradientDrawable().apply {
+                    setColor(Color.parseColor("#29FFFFFF"))
+                    cornerRadius = dp(99).toFloat()
+                }
+                setPadding(dp(13), dp(7), dp(13), dp(7))
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { leftMargin = dp(4); rightMargin = dp(4) }
+                setOnClickListener { snoozeTask(mins) }
+            }
+            snoozeBar.addView(chip)
+        }
+        root.addView(snoozeBar)
+
+        // 底部双按钮：稍后再打（展开多档） / 接听完成
         val actionRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
@@ -213,12 +267,12 @@ class IncomingCallActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply {
-                topMargin = dp(20)
+                topMargin = dp(16)
             }
         }
 
-        val snoozeBtn = createCircleActionButton("5分", "稍后再打", Color.parseColor("#2BFFFFFF")) {
-            snoozeTask(5)
+        val snoozeBtn = createCircleActionButton("稍后", "推迟再打", Color.parseColor("#2BFFFFFF")) {
+            snoozeBar.visibility = if (snoozeBar.visibility == View.VISIBLE) View.GONE else View.VISIBLE
         }
         val spacer = View(this).apply {
             layoutParams = LinearLayout.LayoutParams(dp(72), 1)
@@ -360,10 +414,18 @@ class IncomingCallActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private fun resumeRingAfterSpeech() {
         isSpeaking = false
         runOnUiThread {
-            if (!isFinishing) {
+            if (!isFinishing && !isMuted) {
                 try { ringtone?.play() } catch (_: Exception) {}
             }
         }
+    }
+
+    private fun muteAlertsOnly() {
+        isMuted = true
+        isSpeaking = false
+        try { ringtone?.stop() } catch (_: Exception) {}
+        try { vibrator?.cancel() } catch (_: Exception) {}
+        try { tts?.stop() } catch (_: Exception) {}
     }
 
     private fun stopAlerts() {
@@ -391,12 +453,14 @@ class IncomingCallActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 current.triggered = false
                 current.earlyTriggered = false
                 current.done = false
+                current.completedAt = System.currentTimeMillis()
                 current.checklist.forEach { it.checked = false }
                 store.updateTask(current)
                 AlarmScheduler.scheduleTask(this, current)
             } else {
                 current.done = true
                 current.triggered = true
+                current.completedAt = System.currentTimeMillis()
                 store.updateTask(current)
                 AlarmScheduler.cancelTask(this, current.id)
             }

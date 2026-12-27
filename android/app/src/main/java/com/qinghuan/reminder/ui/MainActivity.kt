@@ -3,24 +3,34 @@ package com.qinghuan.reminder.ui
 import android.Manifest
 import android.app.AlarmManager
 import android.app.DatePickerDialog
+import android.app.Dialog
 import android.app.TimePickerDialog
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
+import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import android.provider.Settings
+import android.speech.tts.TextToSpeech
+import android.speech.tts.Voice
 import android.text.Editable
 import android.text.InputType
 import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
+import android.view.Window
+import android.view.WindowManager
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import android.widget.CheckBox
@@ -54,7 +64,10 @@ class MainActivity : AppCompatActivity() {
 
     private var showDone = false
     private var expandedTaskId: String? = null
+    private var previewTts: TextToSpeech? = null
+    private var previewTtsReady = false
 
+    private lateinit var dateSubtitleTv: TextView
     private lateinit var upcomingCard: LinearLayout
     private lateinit var upcomingDot: View
     private lateinit var upcomingClock: TextView
@@ -108,6 +121,37 @@ class MainActivity : AppCompatActivity() {
 
         setContentView(buildRootView())
         requestNotificationPermissionIfNeeded()
+        initPreviewTts()
+    }
+
+    private fun initPreviewTts() {
+        previewTts = TextToSpeech(this) { status ->
+            if (status == TextToSpeech.SUCCESS) {
+                previewTtsReady = true
+                previewTts?.language = Locale.SIMPLIFIED_CHINESE
+                try {
+                    val best = previewTts?.voices
+                        ?.filter { !it.isNetworkConnectionRequired && it.locale.language.equals("zh", ignoreCase = true) }
+                        ?.maxByOrNull { v ->
+                            var s = v.quality
+                            if (v.locale.country.equals("CN", ignoreCase = true)) s += 200
+                            if (v.quality >= Voice.QUALITY_HIGH) s += 120
+                            s
+                        }
+                    if (best != null) previewTts?.voice = best
+                } catch (_: Exception) {}
+                previewTts?.setSpeechRate(0.94f)
+                previewTts?.setPitch(1.0f)
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        try {
+            previewTts?.stop()
+            previewTts?.shutdown()
+        } catch (_: Exception) {}
+        super.onDestroy()
     }
 
     override fun onResume() {
@@ -187,15 +231,13 @@ class MainActivity : AppCompatActivity() {
             setTextColor(Color.parseColor("#2C2826"))
             paint.isFakeBoldText = true
         }
-        val dateTv = TextView(this).apply {
-            val fmt = SimpleDateFormat("M月d日 · EEEE", Locale.CHINA)
-            text = fmt.format(Date())
+        dateSubtitleTv = TextView(this).apply {
             textSize = 12.5f
             setTextColor(Color.parseColor("#7A736D"))
             setPadding(0, dp(3), 0, 0)
         }
         titleCol.addView(brandTv)
-        titleCol.addView(dateTv)
+        titleCol.addView(dateSubtitleTv)
         topBar.addView(titleCol)
 
         val settingsBtn = TextView(this).apply {
@@ -356,7 +398,27 @@ class MainActivity : AppCompatActivity() {
         upcomingCard.visibility = View.VISIBLE
     }
 
+    private fun updateDateSubtitle() {
+        val base = SimpleDateFormat("M月d日 · EEEE", Locale.CHINA).format(Date())
+        val todayCal = Calendar.getInstance()
+        val doneToday = tasks.count { t ->
+            val ts = t.completedAt ?: return@count false
+            if (!t.done) return@count false
+            val c = Calendar.getInstance().apply { timeInMillis = ts }
+            c.get(Calendar.YEAR) == todayCal.get(Calendar.YEAR) &&
+                c.get(Calendar.DAY_OF_YEAR) == todayCal.get(Calendar.DAY_OF_YEAR)
+        }
+        val pendingCount = tasks.count { !it.done }
+        val tail = when {
+            doneToday > 0 -> " · 今日已办妥 $doneToday 件"
+            pendingCount == 0 -> " · 轻松无待办"
+            else -> ""
+        }
+        dateSubtitleTv.text = "$base$tail"
+    }
+
     private fun renderTasks() {
+        updateDateSubtitle()
         val pendingCount = tasks.count { !it.done }
         val doneCount = tasks.count { it.done }
 
@@ -426,9 +488,11 @@ class MainActivity : AppCompatActivity() {
                 task.done = !task.done
                 if (task.done) {
                     task.triggered = true
+                    task.completedAt = System.currentTimeMillis()
                     AlarmScheduler.cancelTask(this@MainActivity, task.id)
                 } else {
                     task.triggered = false
+                    task.completedAt = null
                     AlarmScheduler.scheduleTask(this@MainActivity, task)
                 }
                 store.updateTask(task)
@@ -535,8 +599,13 @@ class MainActivity : AppCompatActivity() {
             actionsRow.addView(smallPillButton("试提醒", "#F3F0EB", "#2C2826") {
                 previewReminder(task.title, task.note, task.level, task.id)
             })
+            if (task.done) {
+                actionsRow.addView(smallPillButton("再来一次", "#F3F0EB", "#2C2826") {
+                    openWizardSheet(task, reuseMode = true)
+                })
+            }
             actionsRow.addView(smallPillButton("编辑", "#F3F0EB", "#2C2826") {
-                openWizardSheet(task)
+                openWizardSheet(task, reuseMode = false)
             })
             actionsRow.addView(smallPillButton("删除", "#FBF0F0", "#D46A6A") {
                 AlarmScheduler.cancelTask(this, task.id)
@@ -566,12 +635,12 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    /* ---------------- 3 步引导式新建 / 编辑 BottomSheet ---------------- */
-    private fun openWizardSheet(editTask: ReminderTask?) {
+    /* ---------------- 3 步引导式新建 / 编辑 BottomSheet（支持一步秒记与再来一次） ---------------- */
+    private fun openWizardSheet(editTask: ReminderTask?, reuseMode: Boolean = false) {
         val dialog = BottomSheetDialog(this)
-        var currentStep = 1
-        var selectedDueAt = editTask?.dueAt ?: (System.currentTimeMillis() + 15 * 60 * 1000L)
-        var userTouchedTime = editTask != null
+        var currentStep = if (reuseMode) 2 else 1
+        var selectedDueAt = if (editTask != null && !reuseMode) editTask.dueAt else (System.currentTimeMillis() + 15 * 60 * 1000L)
+        var userTouchedTime = editTask != null && !reuseMode
         var parsedDueAt: Long? = null
         var selectedLevel = editTask?.level ?: "high"
         var selectedRepeat = editTask?.repeat ?: "none"
@@ -641,6 +710,15 @@ class MainActivity : AppCompatActivity() {
         }
         step1.addView(smartHintTv)
 
+        val step1QuickSave = TextView(this).apply {
+            text = "就按自动配好的，直接记下"
+            textSize = 14f
+            setTextColor(Color.parseColor("#2C2826"))
+            gravity = Gravity.CENTER
+            setPadding(0, dp(12), 0, dp(4))
+            visibility = View.GONE
+        }
+
         titleInput.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
@@ -650,9 +728,12 @@ class MainActivity : AppCompatActivity() {
                     parsedDueAt = parsed.dueAt
                     smartHintTv.text = "● 已自动识别时间：${parsed.label}"
                     smartHintTv.visibility = View.VISIBLE
+                    step1QuickSave.text = "就按 ${parsed.label}，直接记下"
+                    step1QuickSave.visibility = View.VISIBLE
                 } else {
                     parsedDueAt = null
                     smartHintTv.visibility = View.GONE
+                    if (!userTouchedTime) step1QuickSave.visibility = View.GONE
                 }
             }
         })
@@ -710,6 +791,8 @@ class MainActivity : AppCompatActivity() {
                     timeDisplayTv.text = "当前时间：${NaturalTimeParser.formatDisplayTime(selectedDueAt)}"
                     smartHintTv.text = "● 已配好：${scene.minutes}分钟后 · ${levelLabel(scene.level)}"
                     smartHintTv.visibility = View.VISIBLE
+                    step1QuickSave.text = "就按 ${scene.minutes}分钟后（${levelLabel(scene.level)}），直接记下"
+                    step1QuickSave.visibility = View.VISIBLE
                 }
             }
             if (idx < 3) sceneGrid1.addView(chip) else sceneGrid2.addView(chip)
@@ -732,6 +815,7 @@ class MainActivity : AppCompatActivity() {
 
         val step1Next = primaryButton("下一步，选时间") {}
         step1.addView(step1Next)
+        step1.addView(step1QuickSave)
 
         /* ---- Step 2 ---- */
         val step2 = LinearLayout(this).apply {
@@ -915,15 +999,18 @@ class MainActivity : AppCompatActivity() {
         }
         refreshLevelSelection()
 
-        val saveBtn = primaryButton("完成设定") {
+        fun performSaveTask() {
             val title = titleInput.text.toString().trim()
             if (title.isEmpty()) {
                 Toast.makeText(this, "请先写下想做的事", Toast.LENGTH_SHORT).show()
-                return@primaryButton
+                return
+            }
+            if (parsedDueAt != null && !userTouchedTime) {
+                selectedDueAt = parsedDueAt!!
             }
             val note = noteInput.text.toString().trim()
             val days = intervalInput.text.toString().toIntOrNull()?.coerceAtLeast(2) ?: selectedIntervalDays
-            val savedTask = if (editTask != null) {
+            val savedTask = if (editTask != null && !reuseMode) {
                 editTask.apply {
                     this.title = title
                     this.note = note
@@ -936,6 +1023,7 @@ class MainActivity : AppCompatActivity() {
                     this.earlyTriggered = false
                     this.done = false
                     this.triggered = false
+                    this.completedAt = null
                 }
             } else {
                 ReminderTask(
@@ -958,6 +1046,9 @@ class MainActivity : AppCompatActivity() {
             dialog.dismiss()
             Toast.makeText(this, "已设定：${NaturalTimeParser.formatDisplayTime(savedTask.dueAt)}", Toast.LENGTH_SHORT).show()
         }
+
+        val saveBtn = primaryButton("完成设定") { performSaveTask() }
+        step1QuickSave.setOnClickListener { performSaveTask() }
         step3.addView(saveBtn)
 
         fun switchStep(step: Int) {
@@ -992,6 +1083,7 @@ class MainActivity : AppCompatActivity() {
         container.addView(step1)
         container.addView(step2)
         container.addView(step3)
+        if (reuseMode) switchStep(2)
 
         dialog.setContentView(ScrollView(this).apply { addView(container) })
         dialog.show()
@@ -1037,9 +1129,181 @@ class MainActivity : AppCompatActivity() {
             }
             startActivity(intent)
         } else {
-            val tip = if (level == "medium") "重点短信提醒预览：$title" else "轻声提醒预览：$title"
-            Toast.makeText(this, tip, Toast.LENGTH_LONG).show()
+            showNativeBannerDialog(title, note, level, taskId)
         }
+    }
+
+    private fun triggerShortSoundAndVibration(isMedium: Boolean, speechTitle: String) {
+        try {
+            val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+            RingtoneManager.getRingtone(this, uri)?.play()
+        } catch (_: Exception) {}
+
+        try {
+            val vib = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                (getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager).defaultVibrator
+            } else {
+                @Suppress("DEPRECATION")
+                getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
+            }
+            val pattern = if (isMedium) longArrayOf(0, 180, 100, 180, 100, 220) else longArrayOf(0, 100)
+            vib.vibrate(VibrationEffect.createWaveform(pattern, -1))
+        } catch (_: Exception) {}
+
+        if (isMedium && settings.voiceEnabled && previewTtsReady) {
+            val friendly = speechTitle.replace(Regex("[/|·•]+"), "，或者").trim()
+            handler.postDelayed({
+                previewTts?.speak("嗨，时间到啦，记得${friendly}哦。", TextToSpeech.QUEUE_FLUSH, null, "qh_sms_tts")
+            }, 650)
+        }
+    }
+
+    private fun showNativeBannerDialog(title: String, note: String, level: String, taskId: String?) {
+        val isMedium = level == "medium"
+        triggerShortSoundAndVibration(isMedium, title)
+
+        val dialog = Dialog(this)
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
+
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = roundedBg("#FFFFFF", 22, "#DED7CE")
+            setPadding(dp(18), dp(16), dp(18), dp(16))
+        }
+
+        val head = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, dp(8))
+        }
+        val dot = View(this).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(levelColor(level))
+            }
+            layoutParams = LinearLayout.LayoutParams(dp(8), dp(8)).apply { rightMargin = dp(8) }
+        }
+        val tag = TextView(this).apply {
+            text = if (isMedium) "轻唤 · 重点提醒" else "轻唤 · 轻声提醒"
+            textSize = 12f
+            setTextColor(Color.parseColor("#7A736D"))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val muteBtn = TextView(this).apply {
+            text = "静音"
+            textSize = 12f
+            setTextColor(Color.parseColor("#7A736D"))
+            background = roundedBg("#F3F0EB", 99)
+            setPadding(dp(10), dp(4), dp(10), dp(4))
+            setOnClickListener {
+                try { previewTts?.stop() } catch (_: Exception) {}
+                text = "已静音"
+            }
+        }
+        head.addView(dot)
+        head.addView(tag)
+        head.addView(muteBtn)
+        card.addView(head)
+
+        card.addView(TextView(this).apply {
+            text = title
+            textSize = 16.5f
+            setTextColor(Color.parseColor("#2C2826"))
+            paint.isFakeBoldText = true
+        })
+
+        val existingTask = if (taskId != null) store.findTask(taskId) else null
+        val checklist = existingTask?.checklist ?: ReminderTask.buildChecklistFromNote(note)
+        if (checklist.isNotEmpty()) {
+            val listCol = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(0, dp(8), 0, dp(6))
+            }
+            checklist.forEachIndexed { idx, item ->
+                listCol.addView(CheckBox(this).apply {
+                    text = item.text
+                    isChecked = item.checked
+                    textSize = 13.5f
+                    setTextColor(Color.parseColor("#2C2826"))
+                    setOnCheckedChangeListener { _, checked ->
+                        checklist[idx].checked = checked
+                        if (existingTask != null) {
+                            store.updateTask(existingTask)
+                            tasks = store.loadTasks()
+                            renderTasks()
+                        }
+                    }
+                })
+            }
+            card.addView(listCol)
+        } else if (note.isNotBlank()) {
+            card.addView(TextView(this).apply {
+                text = note
+                textSize = 13.5f
+                setTextColor(Color.parseColor("#7A736D"))
+                setPadding(0, dp(4), 0, dp(8))
+            })
+        }
+
+        val actions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(12), 0, 0)
+        }
+        if (isMedium) {
+            listOf(5 to "5分钟后", 15 to "15分钟后").forEach { (mins, lbl) ->
+                actions.addView(TextView(this).apply {
+                    text = lbl
+                    textSize = 13f
+                    setTextColor(Color.parseColor("#2C2826"))
+                    gravity = Gravity.CENTER
+                    background = roundedBg("#F3F0EB", 12)
+                    setPadding(0, dp(10), 0, dp(10))
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                        rightMargin = dp(8)
+                    }
+                    setOnClickListener {
+                        try { previewTts?.stop() } catch (_: Exception) {}
+                        if (existingTask != null) {
+                            existingTask.dueAt = System.currentTimeMillis() + mins * 60 * 1000L
+                            existingTask.triggered = false
+                            existingTask.done = false
+                            store.updateTask(existingTask)
+                            AlarmScheduler.scheduleTask(this@MainActivity, existingTask)
+                            tasks = store.loadTasks()
+                            renderTasks()
+                        }
+                        dialog.dismiss()
+                    }
+                })
+            }
+        }
+        actions.addView(TextView(this).apply {
+            text = "好的"
+            textSize = 13f
+            setTextColor(Color.WHITE)
+            paint.isFakeBoldText = true
+            gravity = Gravity.CENTER
+            background = roundedBg("#2F2A28", 12)
+            setPadding(0, dp(10), 0, dp(10))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.1f)
+            setOnClickListener {
+                try { previewTts?.stop() } catch (_: Exception) {}
+                dialog.dismiss()
+            }
+        })
+        card.addView(actions)
+
+        dialog.setContentView(card)
+        dialog.window?.apply {
+            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            setGravity(Gravity.TOP)
+            val params = attributes
+            params.width = WindowManager.LayoutParams.MATCH_PARENT
+            params.y = dp(18)
+            attributes = params
+            decorView.setPadding(dp(16), 0, dp(16), 0)
+        }
+        dialog.show()
     }
 
     /* ---------------- 极简设置抽屉 ---------------- */
