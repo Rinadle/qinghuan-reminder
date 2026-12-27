@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>轻唤</title>
+
+  <!-- iOS & Android PWA 全屏配置 -->
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="轻唤" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#faf8f5" />
+  <meta name="format-detection" content="telephone=no" />
+
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/icon-180.png" />
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
+  <link rel="stylesheet" href="./styles.css?v=6" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- 极简顶部 -->
+    <header class="top-bar">
+      <div class="top-bar-left">
+        <h1 class="brand-title">轻唤</h1>
+        <p class="today-sub" id="today-date"></p>
+      </div>
+      <div class="top-bar-right">
+        <button type="button" class="icon-circle-btn" id="android-install-chip" hidden>安装到桌面</button>
+        <button type="button" class="icon-circle-btn" id="audio-status-btn" title="响铃声音状态" aria-label="开启响铃">
+          <span class="sound-dot" id="audio-dot"></span>
+          <span id="audio-status-text">点此开声音</span>
+        </button>
+        <button type="button" class="icon-circle-btn more-btn" id="open-settings-btn" aria-label="设置">···</button>
+      </div>
+    </header>
+
+    <!-- 主清单区 -->
+    <main class="main-content">
+      <!-- 1小时内「即将到来」极简倒计时卡片（无临近任务时自动隐藏） -->
+      <section class="upcoming-card" id="upcoming-card" hidden aria-label="即将到来的提醒">
+        <div class="upcoming-top">
+          <div class="upcoming-meta">
+            <span class="level-dot" id="upcoming-dot"></span>
+            <span class="upcoming-label">即将提醒</span>
+          </div>
+          <span class="upcoming-clock" id="upcoming-clock">00:00</span>
+        </div>
+        <div class="upcoming-title" id="upcoming-title">敷面膜</div>
+        <div class="upcoming-progress-track">
+          <div class="upcoming-progress-fill" id="upcoming-progress-fill"></div>
+        </div>
+      </section>
+
+      <!-- 极简筛选切换 -->
+      <div class="filter-bar">
+        <button type="button" class="filter-tab active" data-filter="pending">
+          待办 <span class="tab-count" id="pending-count">0</span>
+        </button>
+        <button type="button" class="filter-tab" data-filter="done">
+          已完成 <span class="tab-count" id="done-count">0</span>
+        </button>
+      </div>
+
+      <!-- 清爽任务列表（点击卡片展开操作） -->
+      <div class="task-list" id="task-list"></div>
+
+      <!-- 极简空状态 -->
+      <div class="empty-state" id="empty-state" hidden>
+        <p class="empty-title" id="empty-title">此刻没有待办</p>
+        <p class="empty-sub" id="empty-sub">点下方按钮，用三步轻松记下一件不想忘记的事</p>
+      </div>
+    </main>
+
+    <!-- 底部极简悬浮主按钮 -->
+    <div class="bottom-dock">
+      <button type="button" class="add-pill-btn" id="open-wizard-btn">
+        <span class="plus-sign">+</span>
+        <span>记一件事</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- 引导式新建 / 编辑抽屉（循序渐进 3 步 + 可选系统守护） -->
+  <div class="sheet-backdrop" id="wizard-backdrop" hidden>
+    <div class="wizard-sheet" role="dialog" aria-modal="true" aria-labelledby="wizard-step-heading">
+      <div class="sheet-handle"></div>
+
+      <!-- 顶部进度与关闭 -->
+      <div class="wizard-top">
+        <button type="button" class="ghost-btn" id="wizard-back-btn">取消</button>
+        <div class="step-dots" id="step-dots" aria-label="步骤进度">
+          <span class="step-dot active" data-step="1"></span>
+          <span class="step-dot" data-step="2"></span>
+          <span class="step-dot" data-step="3"></span>
+        </div>
+        <button type="button" class="ghost-btn muted" id="wizard-close-btn">关闭</button>
+      </div>
+
+      <!-- 第 1 步：写下想做的事（支持口语自动识时间 + 生活小场景 + 多行清单） -->
+      <div class="wizard-step active" data-step-panel="1">
+        <p class="step-label">第 1 步 · 共 3 步</p>
+        <h2 class="step-heading" id="wizard-step-heading">想提醒自己做什么？</h2>
+
+        <input
+          type="text"
+          id="wizard-title-input"
+          class="clean-title-input"
+          maxlength="80"
+          placeholder="可以直接说时间，如：今晚8点敷面膜"
+          autocomplete="off"
+        />
+
+        <!-- 口语时间自动识别轻提示 -->
+        <div class="smart-parse-hint" id="smart-parse-hint" hidden>
+          <span class="smart-dot"></span>
+          <span id="smart-parse-text">已识别时间</span>
+        </div>
+
+        <!-- 生活小场景预设（点一下自动带好时长、周期与提醒级别） -->
+        <p class="mini-caption">常用生活场景（点一下自动配好时间）</p>
+        <div class="quick-tags" id="scene-tags">
+          <button type="button" class="soft-tag" data-scene="mask">敷面膜 · 15分</button>
+          <button type="button" class="soft-tag" data-scene="stove">关火/外卖 · 20分</button>
+          <button type="button" class="soft-tag" data-scene="ticket">抢票/尾款 · 预警</button>
+          <button type="button" class="soft-tag" data-scene="medicine">按时吃药 · 每天</button>
+          <button type="button" class="soft-tag" data-scene="lens">换隐形/房租 · 周期</button>
+          <button type="button" class="soft-tag" data-scene="water">记得喝水 · 轻声</button>
+        </div>
+
+        <!-- 可折叠多行小清单 / 备注 -->
+        <div class="optional-note-wrap">
+          <button type="button" class="text-link-btn" id="toggle-note-btn">+ 加备注或出门小清单（可选）</button>
+          <textarea
+            id="wizard-note-input"
+            class="clean-sub-textarea"
+            rows="3"
+            maxlength="240"
+            placeholder="每换一行就会变成可勾选的小清单，例如：&#10;身份证&#10;充电宝&#10;雨伞"
+            hidden
+          ></textarea>
+        </div>
+
+        <div class="wizard-footer">
+          <button type="button" class="primary-full-btn" id="step1-next-btn">下一步，选时间</button>
+        </div>
+      </div>
+
+      <!-- 第 2 步：什么时候提醒 -->
+      <div class="wizard-step" data-step-panel="2">
+        <p class="step-label">第 2 步 · 共 3 步</p>
+        <h2 class="step-heading">什么时候提醒你？</h2>
+
+        <div class="time-preset-grid">
+          <button type="button" class="time-preset" data-preset-min="1">1 分钟后（试听用）</button>
+          <button type="button" class="time-preset" data-preset-min="15">15 分钟后</button>
+          <button type="button" class="time-preset" data-preset-min="30">30 分钟后</button>
+          <button type="button" class="time-preset" data-preset-min="60">1 小时后</button>
+        </div>
+
+        <div class="clean-field">
+          <label for="wizard-time-input">具体提醒时间</label>
+          <input type="datetime-local" id="wizard-time-input" />
+        </div>
+
+        <div class="clean-field inline-field">
+          <label for="wizard-repeat-input">重复周期</label>
+          <select id="wizard-repeat-input">
+            <option value="none">仅这一次</option>
+            <option value="daily">每天重复</option>
+            <option value="weekdays">仅工作日</option>
+            <option value="weekly">每周重复</option>
+            <option value="monthly">每月同日</option>
+            <option value="every_n">每隔几天</option>
+          </select>
+        </div>
+
+        <div class="clean-field inline-field" id="repeat-interval-wrap" hidden>
+          <label for="wizard-interval-days">间隔天数</label>
+          <div class="interval-input-box">
+            <span>每</span>
+            <input type="number" id="wizard-interval-days" min="2" max="90" value="3" />
+            <span>天</span>
+          </div>
+        </div>
+
+        <div class="clean-field inline-field">
+          <label for="wizard-early-toggle">提前 5 分钟先轻声提醒一次</label>
+          <label class="clean-switch">
+            <input type="checkbox" id="wizard-early-toggle" />
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="wizard-footer">
+          <button type="button" class="primary-full-btn" id="step2-next-btn">下一步，选提醒方式</button>
+        </div>
+      </div>
+
+      <!-- 第 3 步：选择紧急程度与提醒方式（可随时试听） -->
+      <div class="wizard-step" data-step-panel="3">
+        <p class="step-label">第 3 步 · 共 3 步</p>
+        <h2 class="step-heading">这件事有多重要？</h2>
+
+        <div class="level-cards">
+          <div class="level-card selected" data-level-choice="high">
+            <div class="level-card-left">
+              <span class="level-dot high"></span>
+              <div>
+                <strong>一定要叫醒我</strong>
+                <p>全屏模拟来电 · 循环响铃，夜间也能叫醒</p>
+              </div>
+            </div>
+            <button type="button" class="preview-link" data-preview-level="high">试听</button>
+          </div>
+
+          <div class="level-card" data-level-choice="medium">
+            <div class="level-card-left">
+              <span class="level-dot medium"></span>
+              <div>
+                <strong>重点提醒我</strong>
+                <p>顶部短信弹窗 · 连续清脆提示音与震动</p>
+              </div>
+            </div>
+            <button type="button" class="preview-link" data-preview-level="medium">试听</button>
+          </div>
+
+          <div class="level-card" data-level-choice="low">
+            <div class="level-card-left">
+              <span class="level-dot low"></span>
+              <div>
+                <strong>轻声提一下</strong>
+                <p>安静的小提示条 · 单次轻音，不打扰</p>
+              </div>
+            </div>
+            <button type="button" class="preview-link" data-preview-level="low">试听</button>
+          </div>
+        </div>
+
+        <div class="wizard-footer">
+          <button type="button" class="primary-full-btn" id="step3-save-btn">完成设定</button>
+        </div>
+      </div>
+
+      <!-- 第 4 步（可选温柔收尾）：根据手机系统推荐最简单锁屏保底 -->
+      <div class="wizard-step" data-step-panel="4">
+        <div class="done-badge">✓</div>
+        <h2 class="step-heading center">已经为你记好了</h2>
+        <p class="step-desc center" id="step4-summary">如果待会儿会锁屏，可以顺手同步到手机系统，锁屏也能响。</p>
+
+        <div class="sync-choice-list">
+          <button type="button" class="sync-choice-btn" id="step4-alarm-btn">
+            <strong>同步到 iPhone 系统闹钟</strong>
+            <span>锁屏、静音也能响（需在设置中配过一次快捷指令）</span>
+          </button>
+          <button type="button" class="sync-choice-btn" id="step4-notify-btn" hidden>
+            <strong>开启安卓系统通知栏推送</strong>
+            <span>切后台也能在通知栏强震动弹出提醒</span>
+          </button>
+          <button type="button" class="sync-choice-btn" id="step4-ics-btn">
+            <strong>写入手机系统日历</strong>
+            <span>免配置，自动带准点与提前 5 分钟系统提醒</span>
+          </button>
+        </div>
+
+        <div class="wizard-footer">
+          <button type="button" class="ghost-full-btn" id="step4-finish-btn">不用了，回到清单</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 极简设置抽屉 -->
+  <div class="sheet-backdrop" id="settings-backdrop" hidden>
+    <div class="wizard-sheet settings-sheet" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+      <div class="sheet-handle"></div>
+      <div class="wizard-top">
+        <span class="spacer"></span>
+        <h2 class="settings-heading" id="settings-title">偏好与手机守护</h2>
+        <button type="button" class="ghost-btn" id="close-settings-btn">完成</button>
+      </div>
+
+      <div class="settings-body">
+        <!-- 桌面安装状态（自动区分 iOS / Android） -->
+        <div class="settings-section">
+          <div class="settings-row">
+            <div>
+              <strong>桌面独立使用</strong>
+              <p class="settings-sub" id="standalone-status-text">添加到主屏幕后，可像原生 App 一样离线本地运行。</p>
+            </div>
+            <span class="soft-badge" id="standalone-badge">网页</span>
+          </div>
+          <button type="button" class="soft-full-btn mt-10" id="settings-install-btn" hidden>一键安装到手机桌面</button>
+          <a class="soft-full-btn mt-8 apk-link-btn" href="./download.html">下载安卓原生安装包（.apk）</a>
+        </div>
+
+        <!-- 铃声、语音与称呼 -->
+        <div class="settings-section">
+          <div class="settings-section-title">来电铃声</div>
+          <div class="ringtone-pills" id="ringtone-list">
+            <button type="button" class="ring-pill active" data-ring="marimba">清脆旋律</button>
+            <button type="button" class="ring-pill" data-ring="classic">经典电话</button>
+            <button type="button" class="ring-pill" data-ring="urgent">急促提醒</button>
+          </div>
+
+          <div class="settings-divider"></div>
+
+          <div class="clean-field compact-field">
+            <label for="caller-name-input">自定义来电称呼</label>
+            <input type="text" id="caller-name-input" maxlength="20" placeholder="例如：贴心小助理来电" />
+          </div>
+
+          <div class="settings-divider"></div>
+
+          <div class="settings-row">
+            <div>
+              <strong>离线语音轻声播报</strong>
+              <p class="settings-sub">响铃间隙连贯念出事项，化妆或手湿不用看屏</p>
+            </div>
+            <label class="clean-switch">
+              <input type="checkbox" id="voice-toggle" checked />
+              <span class="slider"></span>
+            </label>
+          </div>
+
+          <div class="voice-picker-box" id="voice-picker-box">
+            <div class="voice-picker-row">
+              <select id="voice-select" aria-label="选择播报音色"></select>
+              <button type="button" class="soft-pill-btn" id="voice-preview-btn">试听</button>
+            </div>
+            <p class="voice-tip">小贴士：iPhone 可在系统「设置 → 辅助功能 → 朗读内容 → 声音」免费下载「婷婷（优化版）」，离线也像真人一样自然。</p>
+          </div>
+        </div>
+
+        <!-- 夜间免打扰 & 常亮 & 系统通知 -->
+        <div class="settings-section">
+          <div class="settings-row">
+            <div>
+              <strong>夜间免打扰时段</strong>
+              <p class="settings-sub">普通与重点提醒静音，仅「一定要叫醒我」会响</p>
+            </div>
+            <label class="clean-switch">
+              <input type="checkbox" id="quiet-toggle" />
+              <span class="slider"></span>
+            </label>
+          </div>
+
+          <div class="quiet-time-row" id="quiet-time-row" hidden>
+            <div class="quiet-time-item">
+              <label for="quiet-start-input">开始</label>
+              <input type="time" id="quiet-start-input" value="23:00" />
+            </div>
+            <span class="quiet-sep">至</span>
+            <div class="quiet-time-item">
+              <label for="quiet-end-input">结束</label>
+              <input type="time" id="quiet-end-input" value="07:30" />
+            </div>
+          </div>
+
+          <div class="settings-divider"></div>
+
+          <div class="settings-row">
+            <div>
+              <strong>防息屏常亮</strong>
+              <p class="settings-sub">放在桌边当倒计时提醒时钟时开启</p>
+            </div>
+            <label class="clean-switch">
+              <input type="checkbox" id="wakelock-toggle" />
+              <span class="slider"></span>
+            </label>
+          </div>
+
+          <div class="settings-divider" id="notify-divider"></div>
+
+          <div class="settings-row" id="notify-setting-row">
+            <div>
+              <strong>系统通知栏推送（安卓推荐）</strong>
+              <p class="settings-sub" id="notify-status-text">允许后切到后台也能收到系统通知与震动</p>
+            </div>
+            <button type="button" class="soft-pill-btn" id="request-notify-btn">开启</button>
+          </div>
+        </div>
+
+        <!-- iPhone 快捷指令（折叠展开，不占画面） -->
+        <div class="settings-section">
+          <details class="clean-details">
+            <summary>iPhone 系统闹钟联动（锁屏必响）</summary>
+            <div class="details-content">
+              <div class="clean-field">
+                <label for="shortcut-name-input">快捷指令名称</label>
+                <input type="text" id="shortcut-name-input" value="轻唤闹钟" />
+              </div>
+              <ol class="simple-steps">
+                <li>打开 iPhone 自带「快捷指令」，点右上角 +，命名为 <code id="shortcut-name-preview">轻唤闹钟</code>。</li>
+                <li>添加动作「拆分文本」：将「快捷指令输入」按自定义符号 <code>|</code> 拆分。</li>
+                <li>添加动作「添加闹钟」：时间选「列表第一项」，标签选「列表最后一项」。</li>
+              </ol>
+              <button type="button" class="soft-full-btn" id="test-shortcut-btn">测试唤起快捷指令</button>
+            </div>
+          </details>
+        </div>
+
+        <!-- 数据管理与离线备份 -->
+        <div class="settings-section">
+          <div class="settings-actions">
+            <button type="button" class="soft-full-btn" id="export-all-ics-btn">导出全部到日历</button>
+            <button type="button" class="soft-full-btn muted" id="clear-done-btn">清理已完成</button>
+          </div>
+          <div class="settings-actions mt-8">
+            <button type="button" class="soft-full-btn" id="backup-export-btn">备份本地数据</button>
+            <button type="button" class="soft-full-btn muted" id="backup-import-btn">恢复本地备份</button>
+            <input type="file" id="backup-file-input" accept=".json" hidden />
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 极简深雾全屏模拟来电界面（含可勾选小清单） -->
+  <div class="call-overlay" id="call-overlay" hidden role="alertdialog" aria-modal="true" aria-labelledby="call-task-title">
+    <div class="call-top">
+      <p class="call-label" id="call-caller-label">轻唤 · 重要来电</p>
+      <h2 class="call-title" id="call-task-title">重要事项</h2>
+      <p class="call-note" id="call-task-note"></p>
+      <div class="alert-checklist dark" id="call-checklist" hidden></div>
+      <p class="call-timer" id="call-ring-timer">正在响铃 00:00</p>
+    </div>
+
+    <div class="call-actions">
+      <button type="button" class="call-btn snooze" id="call-snooze-btn">
+        <span class="call-circle">5分</span>
+        <span class="call-btn-text">稍后再打</span>
+      </button>
+      <button type="button" class="call-btn answer" id="call-answer-btn">
+        <span class="call-circle">接听</span>
+        <span class="call-btn-text">我知道了</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- 极简纯白顶部短信提醒横幅（含可勾选小清单） -->
+  <div class="sms-banner" id="sms-banner" hidden role="alert">
+    <div class="sms-head">
+      <span class="sms-dot"></span>
+      <span class="sms-tag" id="sms-tag-label">轻唤 · 重点提醒</span>
+      <span class="sms-time">刚刚</span>
+    </div>
+    <div class="sms-body">
+      <strong id="sms-task-title">任务标题</strong>
+      <p id="sms-task-note"></p>
+      <div class="alert-checklist light" id="sms-checklist" hidden></div>
+    </div>
+    <div class="sms-actions">
+      <button type="button" class="sms-btn" id="sms-snooze-btn">5 分钟后</button>
+      <button type="button" class="sms-btn primary" id="sms-done-btn">好的</button>
+    </div>
+  </div>
+
+  <!-- 极简轻声提醒条 -->
+  <div class="low-toast" id="low-toast" hidden role="status">
+    <div class="low-toast-text">
+      <span class="level-dot low"></span>
+      <div>
+        <strong id="low-task-title">轻声提醒</strong>
+        <p id="low-task-note"></p>
+      </div>
+    </div>
+    <button type="button" class="toast-ok-btn" id="low-done-btn">知道了</button>
+  </div>
+
+  <script src="./app.js?v=6"></script>
+</body>
+</html>

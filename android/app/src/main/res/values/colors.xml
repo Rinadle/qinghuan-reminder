@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="qh_bg">#FAF8F5</color>
+    <color name="qh_surface">#FFFFFF</color>
+    <color name="qh_subtle">#F3F0EB</color>
+    <color name="qh_border">#ECE7E0</color>
+    <color name="qh_text">#2C2826</color>
+    <color name="qh_text_secondary">#7A736D</color>
+    <color name="qh_text_muted">#ABA39C</color>
+    <color name="qh_ink">#2F2A28</color>
+    <color name="qh_high">#D46A6A</color>
+    <color name="qh_medium">#D69352</color>
+    <color name="qh_low">#7D8EA3</color>
+    <color name="qh_safe">#4EA87B</color>
+    <color name="qh_call_bg">#1F1C1E</color>
+    <color name="qh_icon_bg">#F5EDE8</color>
+</resources>

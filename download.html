@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>下载「轻唤」安卓安装包</title>
+  <meta name="theme-color" content="#faf8f5" />
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
+  <style>
+    :root {
+      --bg: #faf8f5;
+      --surface: #ffffff;
+      --subtle: #f3f0eb;
+      --border: #ece7e0;
+      --text: #2c2826;
+      --secondary: #7a736d;
+      --ink: #2f2a28;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100dvh;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px 20px;
+    }
+    .card {
+      width: 100%;
+      max-width: 420px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 26px;
+      padding: 32px 24px 26px;
+      text-align: center;
+      box-shadow: 0 12px 34px rgba(44, 40, 38, 0.06);
+    }
+    .app-icon {
+      width: 72px;
+      height: 72px;
+      border-radius: 18px;
+      margin: 0 auto 14px;
+      display: block;
+    }
+    h1 {
+      margin: 0 0 6px;
+      font-size: 22px;
+      font-weight: 700;
+    }
+    .sub {
+      margin: 0 0 22px;
+      font-size: 13.5px;
+      color: var(--secondary);
+      line-height: 1.6;
+    }
+    .status {
+      margin: 0 0 16px;
+      padding: 9px 12px;
+      border-radius: 12px;
+      background: var(--subtle);
+      font-size: 12.5px;
+      color: var(--text);
+    }
+    .btn {
+      display: block;
+      width: 100%;
+      padding: 14px 18px;
+      border-radius: 999px;
+      background: var(--ink);
+      color: #fff;
+      text-decoration: none;
+      font-size: 15px;
+      font-weight: 600;
+    }
+    .btn-ghost {
+      display: block;
+      width: 100%;
+      margin-top: 10px;
+      padding: 11px 18px;
+      border-radius: 999px;
+      background: var(--subtle);
+      color: var(--text);
+      text-decoration: none;
+      font-size: 13.5px;
+      font-weight: 500;
+    }
+    .tips {
+      margin: 20px 0 0;
+      padding: 14px 16px 14px 30px;
+      border-radius: 14px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      text-align: left;
+      font-size: 12.5px;
+      color: var(--secondary);
+      line-height: 1.75;
+    }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <img class="app-icon" src="./icons/icon-180.png" alt="轻唤图标" />
+    <h1>轻唤 · 安卓安装包</h1>
+    <p class="sub">极简本地提醒 · 支持锁屏亮屏全屏模拟来电与离线语音播报</p>
+
+    <div class="status" id="dl-status">正在为你自动开始下载 轻唤.apk…</div>
+
+    <a class="btn" id="manual-download-btn" href="./downloads/qinghuan.apk" download="轻唤.apk">立即下载 轻唤.apk</a>
+    <a class="btn-ghost" href="./index.html">或直接打开网页版（iPhone / 安卓通用）</a>
+
+    <ol class="tips">
+      <li>如果在微信中打开，请点右上角「···」选择「在浏览器打开」即可直接下载。</li>
+      <li>下载完成后点击安装包，如系统提示「允许来自此来源的应用」，点击允许即可完成安装。</li>
+    </ol>
+  </main>
+
+  <script>
+    window.addEventListener('DOMContentLoaded', () => {
+      const link = document.getElementById('manual-download-btn');
+      const status = document.getElementById('dl-status');
+      setTimeout(() => {
+        const a = document.createElement('a');
+        a.href = link.getAttribute('href');
+        a.download = '轻唤.apk';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        status.textContent = '已触发自动下载，如未开始请点击下方按钮';
+      }, 600);
+    });
+  </script>
+</body>
+</html>

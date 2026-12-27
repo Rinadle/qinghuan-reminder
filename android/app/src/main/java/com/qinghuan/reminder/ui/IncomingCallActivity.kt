@@ -1,0 +1,424 @@
+package com.qinghuan.reminder.ui
+
+import android.app.KeyguardManager
+import android.app.NotificationManager
+import android.content.Context
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.drawable.GradientDrawable
+import android.media.AudioAttributes
+import android.media.Ringtone
+import android.media.RingtoneManager
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import android.speech.tts.Voice
+import android.view.Gravity
+import android.view.View
+import android.view.WindowManager
+import android.widget.CheckBox
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import androidx.appcompat.app.AppCompatActivity
+import com.qinghuan.reminder.alarm.AlarmScheduler
+import com.qinghuan.reminder.data.ReminderStore
+import com.qinghuan.reminder.model.ReminderTask
+import com.qinghuan.reminder.util.NaturalTimeParser
+import java.util.Locale
+
+class IncomingCallActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
+
+    private lateinit var store: ReminderStore
+    private var task: ReminderTask? = null
+    private var isPreview: Boolean = false
+
+    private var ringtone: Ringtone? = null
+    private var vibrator: Vibrator? = null
+    private var tts: TextToSpeech? = null
+    private var ttsReady = false
+    private var isSpeaking = false
+
+    private val handler = Handler(Looper.getMainLooper())
+    private var ringSeconds = 0
+    private lateinit var timerView: TextView
+
+    private val timerRunnable = object : Runnable {
+        override fun run() {
+            ringSeconds += 1
+            val mm = String.format(Locale.US, "%02d", ringSeconds / 60)
+            val ss = String.format(Locale.US, "%02d", ringSeconds % 60)
+            timerView.text = "正在响铃 $mm:$ss"
+            if (!isSpeaking && ringtone?.isPlaying == false) {
+                try { ringtone?.play() } catch (_: Exception) {}
+            }
+            handler.postDelayed(this, 1000)
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableShowOnLockScreen()
+
+        store = ReminderStore(this)
+        val settings = store.loadSettings()
+        val taskId = intent.getStringExtra(AlarmScheduler.EXTRA_TASK_ID)
+        isPreview = intent.getBooleanExtra("extra_is_preview", false)
+
+        task = if (taskId != null) store.findTask(taskId) else null
+        val displayTitle = intent.getStringExtra("extra_preview_title") ?: task?.title ?: "重要事项提醒"
+        val displayNote = intent.getStringExtra("extra_preview_note") ?: task?.note ?: ""
+
+        setContentView(buildCallView(settings.callerName, displayTitle, displayNote))
+
+        startRingAndVibration()
+        if (settings.voiceEnabled) {
+            tts = TextToSpeech(this, this)
+        }
+        handler.postDelayed(timerRunnable, 1000)
+    }
+
+    private fun enableShowOnLockScreen() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            setShowWhenLocked(true)
+            setTurnScreenOn(true)
+            val km = getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
+            km.requestDismissKeyguard(this, null)
+        } else {
+            @Suppress("DEPRECATION")
+            window.addFlags(
+                WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
+                    WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON or
+                    WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+            )
+        }
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    private fun buildCallView(callerLabel: String, title: String, note: String): View {
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.parseColor("#1F1C1E"))
+            setPadding(dp(28), dp(68), dp(28), dp(52))
+            gravity = Gravity.CENTER_HORIZONTAL
+        }
+
+        val topScroll = ScrollView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                0,
+                1f
+            )
+        }
+
+        val topCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+        }
+
+        val callerTv = TextView(this).apply {
+            text = callerLabel
+            textSize = 13.5f
+            setTextColor(Color.parseColor("#99FFFFFF"))
+            gravity = Gravity.CENTER
+        }
+        topCol.addView(callerTv)
+
+        val titleTv = TextView(this).apply {
+            text = title
+            textSize = 29f
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            setPadding(0, dp(16), 0, dp(10))
+        }
+        topCol.addView(titleTv)
+
+        val currentTask = task
+        val hasChecklist = currentTask != null && currentTask.checklist.isNotEmpty()
+
+        if (!hasChecklist && note.isNotBlank()) {
+            val noteTv = TextView(this).apply {
+                text = note
+                textSize = 15f
+                setTextColor(Color.parseColor("#B3FFFFFF"))
+                gravity = Gravity.CENTER
+                setPadding(0, 0, 0, dp(12))
+            }
+            topCol.addView(noteTv)
+        }
+
+        if (hasChecklist && currentTask != null) {
+            val listBox = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = GradientDrawable().apply {
+                    setColor(Color.parseColor("#18FFFFFF"))
+                    cornerRadius = dp(16).toFloat()
+                }
+                setPadding(dp(16), dp(12), dp(16), dp(12))
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    topMargin = dp(10)
+                    bottomMargin = dp(14)
+                }
+            }
+
+            currentTask.checklist.forEachIndexed { idx, item ->
+                val cb = CheckBox(this).apply {
+                    text = item.text
+                    isChecked = item.checked
+                    setTextColor(Color.WHITE)
+                    textSize = 14.5f
+                    paintFlags = if (item.checked) paintFlags or Paint.STRIKE_THRU_TEXT_FLAG else paintFlags and Paint.STRIKE_THRU_TEXT_FLAG.inv()
+                    setOnCheckedChangeListener { buttonView, isChecked ->
+                        currentTask.checklist[idx].checked = isChecked
+                        buttonView.paintFlags = if (isChecked) {
+                            buttonView.paintFlags or Paint.STRIKE_THRU_TEXT_FLAG
+                        } else {
+                            buttonView.paintFlags and Paint.STRIKE_THRU_TEXT_FLAG.inv()
+                        }
+                        if (!isPreview) store.updateTask(currentTask)
+                    }
+                }
+                listBox.addView(cb)
+            }
+            topCol.addView(listBox)
+        }
+
+        timerView = TextView(this).apply {
+            text = "正在响铃 00:00"
+            textSize = 14f
+            setTextColor(Color.parseColor("#E4A1A1"))
+            gravity = Gravity.CENTER
+            setPadding(0, dp(8), 0, 0)
+        }
+        topCol.addView(timerView)
+        topScroll.addView(topCol)
+        root.addView(topScroll)
+
+        // 底部双按钮：稍后再打 / 接听完成
+        val actionRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = dp(20)
+            }
+        }
+
+        val snoozeBtn = createCircleActionButton("5分", "稍后再打", Color.parseColor("#2BFFFFFF")) {
+            snoozeTask(5)
+        }
+        val spacer = View(this).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(72), 1)
+        }
+        val answerBtn = createCircleActionButton("接听", "我知道了", Color.parseColor("#4EA87B")) {
+            completeTask()
+        }
+
+        actionRow.addView(snoozeBtn)
+        actionRow.addView(spacer)
+        actionRow.addView(answerBtn)
+        root.addView(actionRow)
+
+        return root
+    }
+
+    private fun createCircleActionButton(
+        circleText: String,
+        subLabel: String,
+        bgColor: Int,
+        onClick: () -> Unit
+    ): View {
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { onClick() }
+        }
+        val circle = TextView(this).apply {
+            text = circleText
+            textSize = 16f
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(bgColor)
+            }
+            layoutParams = LinearLayout.LayoutParams(dp(74), dp(74))
+        }
+        val label = TextView(this).apply {
+            text = subLabel
+            textSize = 13f
+            setTextColor(Color.parseColor("#CCFFFFFF"))
+            setPadding(0, dp(10), 0, 0)
+        }
+        col.addView(circle)
+        col.addView(label)
+        return col
+    }
+
+    private fun startRingAndVibration() {
+        try {
+            val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
+                ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+            ringtone = RingtoneManager.getRingtone(this, uri)?.apply {
+                audioAttributes = AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_ALARM)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build()
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    isLooping = true
+                }
+                play()
+            }
+        } catch (_: Exception) {}
+
+        try {
+            vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val vm = getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager
+                vm.defaultVibrator
+            } else {
+                @Suppress("DEPRECATION")
+                getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
+            }
+            val pattern = longArrayOf(0, 420, 220, 420, 520)
+            vibrator?.vibrate(VibrationEffect.createWaveform(pattern, 0))
+        } catch (_: Exception) {}
+    }
+
+    override fun onInit(status: Int) {
+        if (status == TextToSpeech.SUCCESS) {
+            ttsReady = true
+            tts?.language = Locale.SIMPLIFIED_CHINESE
+            // 优先挑选高品质自然中文女声
+            try {
+                val bestVoice = tts?.voices
+                    ?.filter { v ->
+                        !v.isNetworkConnectionRequired &&
+                            v.locale.language.equals("zh", ignoreCase = true)
+                    }
+                    ?.maxByOrNull { v ->
+                        var score = v.quality
+                        val n = v.name.lowercase(Locale.US)
+                        if (v.locale.country.equals("CN", ignoreCase = true)) score += 200
+                        if (n.contains("female") || n.contains("xiaoxiao") || n.contains("ting") || n.contains("neural")) score += 150
+                        if (v.quality >= Voice.QUALITY_HIGH) score += 120
+                        score
+                    }
+                if (bestVoice != null) tts?.voice = bestVoice
+            } catch (_: Exception) {}
+
+            tts?.setSpeechRate(0.94f)
+            tts?.setPitch(1.0f)
+
+            val rawTitle = intent.getStringExtra("extra_preview_title") ?: task?.title ?: return
+            val friendlyTitle = rawTitle.replace(Regex("[/|·•]+"), "，或者").trim()
+
+            // 播报语音期间暂停铃声，播完恢复循环响铃，避免人声与铃声打架
+            tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                override fun onStart(utteranceId: String?) {
+                    isSpeaking = true
+                    runOnUiThread {
+                        try { ringtone?.stop() } catch (_: Exception) {}
+                    }
+                }
+
+                override fun onDone(utteranceId: String?) {
+                    resumeRingAfterSpeech()
+                }
+
+                @Deprecated("Deprecated in Java")
+                override fun onError(utteranceId: String?) {
+                    resumeRingAfterSpeech()
+                }
+            })
+
+            handler.postDelayed({
+                if (ttsReady && !isFinishing) {
+                    isSpeaking = true
+                    try { ringtone?.stop() } catch (_: Exception) {}
+                    tts?.speak("嗨，时间到啦，记得${friendlyTitle}哦。", TextToSpeech.QUEUE_FLUSH, null, "qh_call_tts")
+                    handler.postDelayed({ if (isSpeaking) resumeRingAfterSpeech() }, 5500)
+                }
+            }, 900)
+        }
+    }
+
+    private fun resumeRingAfterSpeech() {
+        isSpeaking = false
+        runOnUiThread {
+            if (!isFinishing) {
+                try { ringtone?.play() } catch (_: Exception) {}
+            }
+        }
+    }
+
+    private fun stopAlerts() {
+        handler.removeCallbacks(timerRunnable)
+        try { ringtone?.stop() } catch (_: Exception) {}
+        try { vibrator?.cancel() } catch (_: Exception) {}
+        try {
+            tts?.stop()
+            tts?.shutdown()
+        } catch (_: Exception) {}
+
+        task?.let {
+            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            nm.cancel(it.id.hashCode() and 0x0FFFFFFF)
+        }
+    }
+
+    private fun completeTask() {
+        stopAlerts()
+        val current = task
+        if (current != null && !isPreview) {
+            val next = NaturalTimeParser.computeNextRepeat(current)
+            if (next != null) {
+                current.dueAt = next
+                current.triggered = false
+                current.earlyTriggered = false
+                current.done = false
+                current.checklist.forEach { it.checked = false }
+                store.updateTask(current)
+                AlarmScheduler.scheduleTask(this, current)
+            } else {
+                current.done = true
+                current.triggered = true
+                store.updateTask(current)
+                AlarmScheduler.cancelTask(this, current.id)
+            }
+        }
+        finish()
+    }
+
+    private fun snoozeTask(minutes: Int) {
+        stopAlerts()
+        val current = task
+        if (current != null && !isPreview) {
+            current.dueAt = System.currentTimeMillis() + minutes * 60 * 1000L
+            current.triggered = false
+            current.done = false
+            store.updateTask(current)
+            AlarmScheduler.scheduleTask(this, current)
+        }
+        finish()
+    }
+
+    override fun onDestroy() {
+        stopAlerts()
+        super.onDestroy()
+    }
+}

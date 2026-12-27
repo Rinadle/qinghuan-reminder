@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.QingHuan" parent="Theme.Material3.Light.NoActionBar">
+        <item name="colorPrimary">@color/qh_ink</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="android:colorBackground">@color/qh_bg</item>
+        <item name="android:statusBarColor">@color/qh_bg</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:navigationBarColor">@color/qh_bg</item>
+    </style>
+
+    <style name="Theme.QingHuan.Call" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="android:statusBarColor">@color/qh_call_bg</item>
+        <item name="android:navigationBarColor">@color/qh_call_bg</item>
+        <item name="android:windowBackground">@color/qh_call_bg</item>
+    </style>
+</resources>
