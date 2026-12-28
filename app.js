@@ -448,6 +448,27 @@
     return '';
   }
 
+  function spawnConfettiBurst(anchorEl) {
+    if (!anchorEl || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)) return;
+    const rect = anchorEl.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    const colors = ['#d46a6a', '#d69352', '#7d8ea3', '#4ea87b', '#c7a4b5', '#b9a89a'];
+    for (let i = 0; i < 6; i++) {
+      const dot = document.createElement('span');
+      dot.className = 'burst-dot';
+      const angle = (Math.PI * 2 * i) / 6 + (Math.random() * 0.35 - 0.17);
+      const dist = 20 + Math.random() * 14;
+      dot.style.left = `${cx}px`;
+      dot.style.top = `${cy}px`;
+      dot.style.background = colors[i % colors.length];
+      dot.style.setProperty('--dx', `${Math.cos(angle) * dist}px`);
+      dot.style.setProperty('--dy', `${Math.sin(angle) * dist}px`);
+      document.body.appendChild(dot);
+      setTimeout(() => dot.remove(), 600);
+    }
+  }
+
   function escapeHtml(str) {
     return String(str)
       .replace(/&/g, '&amp;')
@@ -876,6 +897,7 @@
       $('call-ring-timer').textContent = '正在响铃 00:00';
       $('call-mute-btn').textContent = '先静音';
       $('call-mute-btn').classList.remove('muted');
+      $('call-overlay').classList.remove('is-muted');
       $('call-snooze-options').hidden = true;
       $('call-overlay').hidden = false;
       syncModalOpenClass();
@@ -1068,6 +1090,8 @@
     const ss = totalSec % 60;
 
     $('upcoming-dot').className = `level-dot ${nextTask.level}`;
+    const ringEl = $('upcoming-dot-ring');
+    if (ringEl) ringEl.className = `upcoming-dot-ring ${nextTask.level}`;
     $('upcoming-title').textContent = nextTask.title;
     $('upcoming-clock').textContent = `${pad2(mm)}:${pad2(ss)}`;
 
@@ -1125,7 +1149,7 @@
     }
   }
 
-  function renderTasks() {
+  function renderTasks(animateList = false) {
     const pendingList = state.tasks.filter((t) => !t.done);
     const doneList = state.tasks.filter((t) => t.done);
     $('pending-count').textContent = pendingList.length;
@@ -1147,12 +1171,13 @@
           : '完成后的任务会安静地收在这里';
       emptyEl.hidden = false;
       updateUpcomingCard();
+      updateTodayHeader();
       return;
     }
 
     emptyEl.hidden = true;
     listEl.innerHTML = list
-      .map((task) => {
+      .map((task, idx) => {
         const cd = formatCountdown(task.dueAt);
         const expanded = state.expandedTaskId === task.id;
         const repeatBadge = formatRepeatBadge(task);
@@ -1161,9 +1186,10 @@
 
         const checklistSummary = checklist.length ? `清单 ${checkedCount}/${checklist.length}` : '';
         const showSingleNote = !checklist.length && task.note;
+        const animAttr = animateList ? `style="--stagger-i:${Math.min(idx, 8)}"` : '';
 
         return `
-          <article class="task-card ${task.done ? 'is-done' : ''} ${expanded ? 'expanded' : ''}" data-task-id="${task.id}">
+          <article class="task-card ${task.done ? 'is-done' : ''} ${expanded ? 'expanded' : ''} ${animateList ? 'animate-in' : ''}" data-task-id="${task.id}" ${animAttr}>
             <div class="task-row">
               <button type="button" class="check-btn" data-action="toggle-done" aria-label="完成">${task.done ? '✓' : ''}</button>
               <button type="button" class="task-main" data-action="toggle-expand">
@@ -1183,33 +1209,37 @@
               </button>
             </div>
 
-            ${
-              checklist.length
-                ? `<div class="task-checklist">
-                    ${checklist
-                      .map(
-                        (item, idx) => `
-                          <button type="button" class="checklist-item ${item.checked ? 'checked' : ''}" data-action="toggle-subcheck" data-check-idx="${idx}">
-                            <span class="checklist-box">${item.checked ? '✓' : ''}</span>
-                            <span class="checklist-text">${escapeHtml(item.text)}</span>
-                          </button>
-                        `
-                      )
-                      .join('')}
-                  </div>`
-                : ''
-            }
+            <div class="task-expand-wrap">
+              <div class="task-expand-inner">
+                ${
+                  checklist.length
+                    ? `<div class="task-checklist">
+                        ${checklist
+                          .map(
+                            (item, cIdx) => `
+                              <button type="button" class="checklist-item ${item.checked ? 'checked' : ''}" data-action="toggle-subcheck" data-check-idx="${cIdx}">
+                                <span class="checklist-box">${item.checked ? '✓' : ''}</span>
+                                <span class="checklist-text">${escapeHtml(item.text)}</span>
+                              </button>
+                            `
+                          )
+                          .join('')}
+                      </div>`
+                    : ''
+                }
 
-            <div class="task-drawer">
-              <button type="button" class="drawer-btn" data-action="test-now">试提醒</button>
-              ${
-                !task.done
-                  ? `${IS_IOS ? '<button type="button" class="drawer-btn" data-action="sync-alarm">同步闹钟</button>' : ''}
-                     <button type="button" class="drawer-btn" data-action="export-ics">写日历</button>`
-                  : '<button type="button" class="drawer-btn" data-action="reuse">再来一次</button>'
-              }
-              <button type="button" class="drawer-btn" data-action="edit">编辑</button>
-              <button type="button" class="drawer-btn danger" data-action="delete">删除</button>
+                <div class="task-drawer">
+                  <button type="button" class="drawer-btn" data-action="test-now">试提醒</button>
+                  ${
+                    !task.done
+                      ? `${IS_IOS ? '<button type="button" class="drawer-btn" data-action="sync-alarm">同步闹钟</button>' : ''}
+                         <button type="button" class="drawer-btn" data-action="export-ics">写日历</button>`
+                      : '<button type="button" class="drawer-btn" data-action="reuse">再来一次</button>'
+                  }
+                  <button type="button" class="drawer-btn" data-action="edit">编辑</button>
+                  <button type="button" class="drawer-btn danger" data-action="delete">删除</button>
+                </div>
+              </div>
             </div>
           </article>
         `;
@@ -1222,9 +1252,13 @@
 
   /* ---------------- 3 步引导式新建 / 编辑 ---------------- */
   function setWizardStep(step) {
+    const prevStep = state.wizard.step;
+    const isBack = step < prevStep;
     state.wizard.step = step;
     document.querySelectorAll('.wizard-step').forEach((el) => {
-      el.classList.toggle('active', Number(el.getAttribute('data-step-panel')) === step);
+      const isActive = Number(el.getAttribute('data-step-panel')) === step;
+      el.classList.toggle('dir-back', isBack);
+      el.classList.toggle('active', isActive);
     });
 
     const dotsWrap = $('step-dots');
@@ -1543,7 +1577,7 @@
         state.filterStatus = btn.getAttribute('data-filter');
         state.expandedTaskId = null;
         updateFilterTabUI();
-        renderTasks();
+        renderTasks(true);
       });
     });
 
@@ -1558,7 +1592,12 @@
 
       const action = actionEl.getAttribute('data-action');
       if (action === 'toggle-done') {
-        task.done = !task.done;
+        const willBeDone = !task.done;
+        if (willBeDone) {
+          actionEl.classList.add('pop-anim');
+          spawnConfettiBurst(actionEl);
+        }
+        task.done = willBeDone;
         if (task.done) {
           task.triggered = true;
           task.completedAt = Date.now();
@@ -1566,16 +1605,21 @@
           task.completedAt = null;
         }
         saveTasks();
-        renderTasks();
+        setTimeout(() => renderTasks(false), willBeDone ? 260 : 0);
       } else if (action === 'toggle-expand') {
-        state.expandedTaskId = state.expandedTaskId === task.id ? null : task.id;
-        renderTasks();
+        const nextExpanded = state.expandedTaskId === task.id ? null : task.id;
+        state.expandedTaskId = nextExpanded;
+        // 直接切换 DOM class 以播放丝滑手风琴展开/收起过渡
+        $('task-list').querySelectorAll('.task-card').forEach((el) => {
+          el.classList.toggle('expanded', el.getAttribute('data-task-id') === nextExpanded);
+        });
       } else if (action === 'toggle-subcheck') {
         const idx = Number(actionEl.getAttribute('data-check-idx'));
         if (Array.isArray(task.checklist) && task.checklist[idx]) {
           task.checklist[idx].checked = !task.checklist[idx].checked;
+          if (task.checklist[idx].checked) spawnConfettiBurst(actionEl.querySelector('.checklist-box') || actionEl);
           saveTasks();
-          renderTasks();
+          renderTasks(false);
         }
       } else if (action === 'test-now') {
         triggerTaskReminder(task, true, false);
@@ -1870,6 +1914,7 @@
       sound.stopAll();
       $('call-mute-btn').textContent = '已静音';
       $('call-mute-btn').classList.add('muted');
+      $('call-overlay').classList.add('is-muted');
     });
 
     $('call-snooze-btn').addEventListener('click', () => {
@@ -1914,7 +1959,7 @@
     updateStandaloneUI();
     updateAudioUI();
     bindEvents();
-    renderTasks();
+    renderTasks(true);
     registerSW();
 
     // 每秒检查到期与更新 1 小时内实时倒计时卡片

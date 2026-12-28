@@ -1,5 +1,8 @@
 package com.qinghuan.reminder.ui
 
+import android.animation.AnimatorSet
+import android.animation.ObjectAnimator
+import android.animation.ValueAnimator
 import android.app.KeyguardManager
 import android.app.NotificationManager
 import android.content.Context
@@ -19,10 +22,13 @@ import android.os.VibratorManager
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.speech.tts.Voice
+import android.transition.TransitionManager
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
+import android.view.animation.AccelerateDecelerateInterpolator
 import android.widget.CheckBox
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -45,6 +51,7 @@ class IncomingCallActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private var ttsReady = false
     private var isSpeaking = false
     private var isMuted = false
+    private val runningAnimators = mutableListOf<AnimatorSet>()
 
     private val handler = Handler(Looper.getMainLooper())
     private var ringSeconds = 0
@@ -124,6 +131,43 @@ class IncomingCallActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
         }
+
+        // 顶部柔和声波呼吸环
+        val rippleWrap = FrameLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(84), dp(84)).apply { bottomMargin = dp(14) }
+        }
+        val ring1 = View(this).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setStroke(dp(1), Color.parseColor("#88E4A1A1"))
+            }
+            layoutParams = FrameLayout.LayoutParams(dp(48), dp(48), Gravity.CENTER)
+        }
+        val ring2 = View(this).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setStroke(dp(1), Color.parseColor("#66E4A1A1"))
+            }
+            layoutParams = FrameLayout.LayoutParams(dp(48), dp(48), Gravity.CENTER)
+        }
+        val coreDot = TextView(this).apply {
+            text = "♪"
+            textSize = 18f
+            setTextColor(Color.parseColor("#E6FFFFFF"))
+            gravity = Gravity.CENTER
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.parseColor("#1CFFFFFF"))
+                setStroke(dp(1), Color.parseColor("#33FFFFFF"))
+            }
+            layoutParams = FrameLayout.LayoutParams(dp(46), dp(46), Gravity.CENTER)
+        }
+        rippleWrap.addView(ring1)
+        rippleWrap.addView(ring2)
+        rippleWrap.addView(coreDot)
+        startRipplePulse(ring1, 0L)
+        startRipplePulse(ring2, 950L)
+        topCol.addView(rippleWrap)
 
         val callerTv = TextView(this).apply {
             text = callerLabel
@@ -272,6 +316,7 @@ class IncomingCallActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
 
         val snoozeBtn = createCircleActionButton("稍后", "推迟再打", Color.parseColor("#2BFFFFFF")) {
+            TransitionManager.beginDelayedTransition(root)
             snoozeBar.visibility = if (snoozeBar.visibility == View.VISIBLE) View.GONE else View.VISIBLE
         }
         val spacer = View(this).apply {
@@ -280,6 +325,7 @@ class IncomingCallActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         val answerBtn = createCircleActionButton("接听", "我知道了", Color.parseColor("#4EA87B")) {
             completeTask()
         }
+        startGentleButtonPulse(answerBtn)
 
         actionRow.addView(snoozeBtn)
         actionRow.addView(spacer)
@@ -420,9 +466,59 @@ class IncomingCallActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
     }
 
+    private fun startRipplePulse(target: View, delayMs: Long) {
+        val sx = ObjectAnimator.ofFloat(target, View.SCALE_X, 1f, 1.85f).apply {
+            duration = 1900L
+            repeatCount = ValueAnimator.INFINITE
+            repeatMode = ValueAnimator.RESTART
+        }
+        val sy = ObjectAnimator.ofFloat(target, View.SCALE_Y, 1f, 1.85f).apply {
+            duration = 1900L
+            repeatCount = ValueAnimator.INFINITE
+            repeatMode = ValueAnimator.RESTART
+        }
+        val al = ObjectAnimator.ofFloat(target, View.ALPHA, 0.72f, 0f).apply {
+            duration = 1900L
+            repeatCount = ValueAnimator.INFINITE
+            repeatMode = ValueAnimator.RESTART
+        }
+        val set = AnimatorSet().apply {
+            playTogether(sx, sy, al)
+            startDelay = delayMs
+            interpolator = AccelerateDecelerateInterpolator()
+            start()
+        }
+        runningAnimators.add(set)
+    }
+
+    private fun startGentleButtonPulse(target: View) {
+        val sx = ObjectAnimator.ofFloat(target, View.SCALE_X, 1f, 1.05f, 1f).apply {
+            duration = 1700L
+            repeatCount = ValueAnimator.INFINITE
+        }
+        val sy = ObjectAnimator.ofFloat(target, View.SCALE_Y, 1f, 1.05f, 1f).apply {
+            duration = 1700L
+            repeatCount = ValueAnimator.INFINITE
+        }
+        val set = AnimatorSet().apply {
+            playTogether(sx, sy)
+            interpolator = AccelerateDecelerateInterpolator()
+            start()
+        }
+        runningAnimators.add(set)
+    }
+
+    private fun stopCallAnimations() {
+        runningAnimators.forEach { anim ->
+            try { anim.cancel() } catch (_: Exception) {}
+        }
+        runningAnimators.clear()
+    }
+
     private fun muteAlertsOnly() {
         isMuted = true
         isSpeaking = false
+        stopCallAnimations()
         try { ringtone?.stop() } catch (_: Exception) {}
         try { vibrator?.cancel() } catch (_: Exception) {}
         try { tts?.stop() } catch (_: Exception) {}
@@ -430,6 +526,7 @@ class IncomingCallActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
     private fun stopAlerts() {
         handler.removeCallbacks(timerRunnable)
+        stopCallAnimations()
         try { ringtone?.stop() } catch (_: Exception) {}
         try { vibrator?.cancel() } catch (_: Exception) {}
         try {

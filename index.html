@@ -16,7 +16,7 @@
   <link rel="manifest" href="./manifest.json" />
   <link rel="apple-touch-icon" sizes="180x180" href="./icons/icon-180.png" />
   <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
-  <link rel="stylesheet" href="./styles.css?v=7" />
+  <link rel="stylesheet" href="./styles.css?v=8" />
 </head>
 <body>
   <div id="app" class="app-shell">
@@ -32,7 +32,13 @@
           <span class="sound-dot" id="audio-dot"></span>
           <span id="audio-status-text">点此开声音</span>
         </button>
-        <button type="button" class="icon-circle-btn more-btn" id="open-settings-btn" aria-label="设置">···</button>
+        <button type="button" class="icon-circle-btn more-btn" id="open-settings-btn" aria-label="设置">
+          <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="5" cy="12" r="1.4" fill="currentColor" stroke="none"></circle>
+            <circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"></circle>
+            <circle cx="19" cy="12" r="1.4" fill="currentColor" stroke="none"></circle>
+          </svg>
+        </button>
       </div>
     </header>
 
@@ -42,7 +48,10 @@
       <section class="upcoming-card" id="upcoming-card" hidden aria-label="即将到来的提醒">
         <div class="upcoming-top">
           <div class="upcoming-meta">
-            <span class="level-dot" id="upcoming-dot"></span>
+            <span class="upcoming-dot-wrap">
+              <span class="level-dot" id="upcoming-dot"></span>
+              <span class="upcoming-dot-ring" id="upcoming-dot-ring"></span>
+            </span>
             <span class="upcoming-label">即将提醒</span>
           </div>
           <span class="upcoming-clock" id="upcoming-clock">00:00</span>
@@ -68,6 +77,12 @@
 
       <!-- 极简空状态 -->
       <div class="empty-state" id="empty-state" hidden>
+        <div class="empty-glyph" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"></path>
+            <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+          </svg>
+        </div>
         <p class="empty-title" id="empty-title">此刻没有待办</p>
         <p class="empty-sub" id="empty-sub">点下方按钮，用三步轻松记下一件不想忘记的事</p>
       </div>
@@ -418,9 +433,21 @@
     </div>
   </div>
 
-  <!-- 极简深雾全屏模拟来电界面（含先静音看清单 + 多档延迟 + 可勾选小清单） -->
+  <!-- 极简深雾全屏模拟来电界面（含同心声波涟漪 + 先静音看清单 + 多档延迟 + 可勾选小清单） -->
   <div class="call-overlay" id="call-overlay" hidden role="alertdialog" aria-modal="true" aria-labelledby="call-task-title">
+    <div class="call-ambient" aria-hidden="true"></div>
     <div class="call-top">
+      <div class="call-ripples" aria-hidden="true">
+        <span class="ripple-ring r1"></span>
+        <span class="ripple-ring r2"></span>
+        <span class="ripple-ring r3"></span>
+        <span class="ripple-core">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"></path>
+            <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+          </svg>
+        </span>
+      </div>
       <p class="call-label" id="call-caller-label">轻唤 · 重要来电</p>
       <h2 class="call-title" id="call-task-title">重要事项</h2>
       <p class="call-note" id="call-task-note"></p>
@@ -482,6 +509,6 @@
     <button type="button" class="toast-ok-btn" id="low-done-btn">知道了</button>
   </div>
 
-  <script src="./app.js?v=7"></script>
+  <script src="./app.js?v=8"></script>
 </body>
 </html>

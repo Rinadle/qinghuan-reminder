@@ -24,6 +24,8 @@
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --radius-lg: 20px;
   --radius-md: 14px;
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-smooth: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 * {
@@ -63,7 +65,16 @@ button {
   min-height: 100dvh;
   display: flex;
   flex-direction: column;
-  background: var(--bg);
+  background:
+    radial-gradient(ellipse 90% 30% at 50% -4%, rgba(235, 203, 195, 0.34), transparent 72%),
+    radial-gradient(circle at 92% 16%, rgba(214, 205, 224, 0.2), transparent 42%),
+    var(--bg);
+}
+
+.ui-icon {
+  width: 17px;
+  height: 17px;
+  display: block;
 }
 
 /* 顶部极简标题栏 */
@@ -104,14 +115,15 @@ button {
   height: 34px;
   padding: 0 12px;
   border-radius: 999px;
-  background: var(--surface);
+  background: rgba(255, 255, 255, 0.88);
   border: 1px solid var(--border);
+  box-shadow: 0 2px 8px rgba(44, 40, 38, 0.04);
   display: inline-flex;
   align-items: center;
   gap: 6px;
   font-size: 12px;
   color: var(--text-secondary);
-  transition: background 0.15s ease;
+  transition: transform 0.2s var(--ease-spring), background 0.16s ease, box-shadow 0.2s ease;
 }
 
 .icon-circle-btn[hidden] {
@@ -122,11 +134,10 @@ button {
   width: 34px;
   padding: 0;
   justify-content: center;
-  font-size: 15px;
-  letter-spacing: 1px;
 }
 
 .icon-circle-btn:active {
+  transform: scale(0.92);
   background: var(--surface-subtle);
 }
 
@@ -147,14 +158,15 @@ button {
   padding: 6px 20px calc(108px + var(--safe-bottom));
 }
 
-/* 1小时内即将到来极简倒计时卡片 */
+/* 1小时内即将到来极简倒计时卡片（带呼吸光圈与柔光进度） */
 .upcoming-card {
   margin-bottom: 14px;
-  padding: 14px 16px 13px;
+  padding: 15px 16px 14px;
   border-radius: var(--radius-lg);
-  background: var(--surface);
+  background: rgba(255, 255, 255, 0.94);
   border: 1px solid var(--border-strong);
-  box-shadow: 0 6px 20px rgba(44, 40, 38, 0.04);
+  box-shadow: 0 10px 26px rgba(44, 40, 38, 0.055), 0 1px 3px rgba(44, 40, 38, 0.03);
+  animation: cardGentleIn 0.36s var(--ease-smooth) both;
 }
 
 .upcoming-card[hidden] {
@@ -171,7 +183,33 @@ button {
 .upcoming-meta {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 9px;
+}
+
+.upcoming-dot-wrap {
+  position: relative;
+  width: 10px;
+  height: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.upcoming-dot-ring {
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  background: var(--high);
+  opacity: 0.25;
+  animation: dotBreathe 2s ease-in-out infinite;
+}
+
+.upcoming-dot-ring.medium { background: var(--medium); }
+.upcoming-dot-ring.low { background: var(--low); }
+
+@keyframes dotBreathe {
+  0%, 100% { transform: scale(0.85); opacity: 0.32; }
+  50% { transform: scale(1.65); opacity: 0; }
 }
 
 .upcoming-label {
@@ -198,18 +236,34 @@ button {
 }
 
 .upcoming-progress-track {
-  height: 3px;
+  height: 3.5px;
   border-radius: 999px;
   background: var(--surface-subtle);
   overflow: hidden;
 }
 
 .upcoming-progress-fill {
+  position: relative;
   height: 100%;
   width: 0%;
   border-radius: 999px;
-  background: var(--text);
-  transition: width 0.5s linear;
+  background: linear-gradient(90deg, #5e5550 0%, #2f2a28 100%);
+  transition: width 0.55s linear;
+  overflow: hidden;
+}
+
+.upcoming-progress-fill::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.42) 50%, transparent 100%);
+  transform: translateX(-100%);
+  animation: shimmerSweep 2.6s ease-in-out infinite;
+}
+
+@keyframes shimmerSweep {
+  0% { transform: translateX(-100%); }
+  60%, 100% { transform: translateX(180%); }
 }
 
 .filter-bar {
@@ -251,7 +305,7 @@ button {
   color: var(--text-muted);
 }
 
-/* 清爽任务卡片 */
+/* 清爽任务卡片（错峰轻浮入场 + 丝滑手风琴展开） */
 .task-list {
   display: flex;
   flex-direction: column;
@@ -263,16 +317,37 @@ button {
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   padding: 15px 16px;
-  transition: border-color 0.18s ease, box-shadow 0.18s ease, opacity 0.2s ease;
+  box-shadow: 0 2px 10px rgba(44, 40, 38, 0.028);
+  transition: border-color 0.22s ease, box-shadow 0.26s var(--ease-smooth), transform 0.22s var(--ease-spring), opacity 0.22s ease;
+}
+
+.task-card.animate-in {
+  animation: cardGentleIn 0.36s var(--ease-smooth) both;
+  animation-delay: calc(var(--stagger-i, 0) * 38ms);
+}
+
+@keyframes cardGentleIn {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.task-card:active {
+  transform: scale(0.992);
 }
 
 .task-card.expanded {
   border-color: var(--border-strong);
-  box-shadow: 0 8px 24px rgba(44, 40, 38, 0.05);
+  box-shadow: 0 12px 30px rgba(44, 40, 38, 0.068), 0 2px 6px rgba(44, 40, 38, 0.03);
 }
 
 .task-card.is-done {
-  opacity: 0.56;
+  opacity: 0.58;
 }
 
 .task-row {
@@ -293,7 +368,21 @@ button {
   flex-shrink: 0;
   font-size: 12px;
   color: transparent;
-  transition: all 0.16s ease;
+  transition: transform 0.26s var(--ease-spring), background 0.2s ease, border-color 0.2s ease, color 0.16s ease;
+}
+
+.check-btn:active {
+  transform: scale(0.84);
+}
+
+.check-btn.pop-anim {
+  animation: checkPop 0.38s var(--ease-spring);
+}
+
+@keyframes checkPop {
+  0% { transform: scale(0.82); }
+  55% { transform: scale(1.22); }
+  100% { transform: scale(1); }
 }
 
 .task-card.is-done .check-btn {
@@ -363,18 +452,30 @@ button {
 .level-dot.medium { background: var(--medium); }
 .level-dot.low { background: var(--low); }
 
-/* 卡片展开后的小清单与极简操作栏 */
+/* 卡片丝滑手风琴展开区 */
+.task-expand-wrap {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows 0.32s var(--ease-smooth), opacity 0.22s ease;
+}
+
+.task-card.expanded .task-expand-wrap {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.task-expand-inner {
+  overflow: hidden;
+}
+
 .task-checklist {
-  display: none;
+  display: flex;
   margin-top: 12px;
   padding-top: 10px;
   border-top: 1px dashed var(--border);
   flex-direction: column;
   gap: 7px;
-}
-
-.task-card.expanded .task-checklist {
-  display: flex;
 }
 
 .checklist-item {
@@ -398,12 +499,14 @@ button {
   font-size: 11px;
   flex-shrink: 0;
   color: transparent;
+  transition: transform 0.24s var(--ease-spring), background 0.18s ease, border-color 0.18s ease;
 }
 
 .checklist-item.checked .checklist-box {
   background: var(--text);
   border-color: var(--text);
   color: #fff;
+  transform: scale(1.06);
 }
 
 .checklist-item.checked .checklist-text {
@@ -412,16 +515,12 @@ button {
 }
 
 .task-drawer {
-  display: none;
+  display: flex;
   margin-top: 12px;
   padding-top: 12px;
   border-top: 1px solid var(--border);
   flex-wrap: wrap;
   gap: 8px;
-}
-
-.task-card.expanded .task-drawer {
-  display: flex;
 }
 
 .drawer-btn {
@@ -431,10 +530,11 @@ button {
   font-size: 12px;
   font-weight: 500;
   color: var(--text);
+  transition: transform 0.18s var(--ease-spring), background 0.16s ease;
 }
 
 .drawer-btn:active {
-  opacity: 0.7;
+  transform: scale(0.92);
 }
 
 .drawer-btn.danger {
@@ -442,10 +542,61 @@ button {
   background: var(--high-soft);
 }
 
+/* 完成打卡柔和莫兰迪彩屑粒子 */
+.burst-dot {
+  position: fixed;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: 200;
+  animation: burstOut 0.56s var(--ease-smooth) forwards;
+}
+
+@keyframes burstOut {
+  0% {
+    opacity: 0.95;
+    transform: translate(-50%, -50%) scale(0.5);
+  }
+  70% {
+    opacity: 0.85;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(1.1);
+  }
+}
+
 /* 空状态 */
 .empty-state {
   text-align: center;
-  padding: 72px 24px;
+  padding: 66px 24px;
+  animation: cardGentleIn 0.4s var(--ease-smooth) both;
+}
+
+.empty-glyph {
+  width: 52px;
+  height: 52px;
+  margin: 0 auto 14px;
+  border-radius: 18px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 6px 18px rgba(44, 40, 38, 0.04);
+  animation: gentleFloat 3.6s ease-in-out infinite;
+}
+
+.empty-glyph svg {
+  width: 24px;
+  height: 24px;
+}
+
+@keyframes gentleFloat {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-4px); }
 }
 
 .empty-title {
@@ -486,38 +637,52 @@ body.modal-open .bottom-dock {
   height: 52px;
   padding: 0 28px;
   border-radius: 999px;
-  background: var(--ink);
+  background: linear-gradient(135deg, #3a3330 0%, #262120 100%);
   color: #fff;
   font-size: 15px;
   font-weight: 600;
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  box-shadow: 0 10px 28px rgba(47, 42, 40, 0.18);
-  transition: transform 0.15s ease;
+  box-shadow: 0 12px 30px rgba(47, 42, 40, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  transition: transform 0.24s var(--ease-spring), box-shadow 0.24s ease;
 }
 
 .add-pill-btn:active {
-  transform: scale(0.96);
+  transform: scale(0.93);
+  box-shadow: 0 6px 16px rgba(47, 42, 40, 0.18);
 }
 
 .plus-sign {
   font-size: 20px;
   font-weight: 400;
   line-height: 1;
+  display: inline-block;
+  transition: transform 0.3s var(--ease-spring);
 }
 
-/* 引导抽屉 */
+.add-pill-btn:hover .plus-sign,
+.add-pill-btn:active .plus-sign {
+  transform: rotate(90deg);
+}
+
+/* 引导抽屉（弹簧阻尼升起 + 方向滑切） */
 .sheet-backdrop {
   position: fixed;
   inset: 0;
   z-index: 60;
   background: rgba(44, 40, 38, 0.34);
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
   display: flex;
   align-items: flex-end;
   justify-content: center;
+  animation: backdropFade 0.22s ease;
+}
+
+@keyframes backdropFade {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
 .sheet-backdrop[hidden] {
@@ -530,13 +695,14 @@ body.modal-open .bottom-dock {
   max-height: 90dvh;
   overflow-y: auto;
   background: var(--surface);
-  border-radius: 26px 26px 0 0;
+  border-radius: 28px 28px 0 0;
+  box-shadow: 0 -12px 40px rgba(44, 40, 38, 0.12);
   padding: 10px 22px calc(24px + var(--safe-bottom));
-  animation: sheetUp 0.22s ease;
+  animation: sheetSpringUp 0.36s var(--ease-smooth);
 }
 
-@keyframes sheetUp {
-  from { transform: translateY(36px); opacity: 0.5; }
+@keyframes sheetSpringUp {
+  from { transform: translateY(56px); opacity: 0.35; }
   to { transform: translateY(0); opacity: 1; }
 }
 
@@ -577,11 +743,11 @@ body.modal-open .bottom-dock {
   height: 3.5px;
   border-radius: 999px;
   background: var(--border);
-  transition: background 0.2s ease, width 0.2s ease;
+  transition: background 0.24s ease, width 0.34s var(--ease-spring);
 }
 
 .step-dot.active {
-  width: 28px;
+  width: 30px;
   background: var(--text);
 }
 
@@ -591,15 +757,24 @@ body.modal-open .bottom-dock {
 
 .wizard-step {
   display: none;
-  animation: fadeStep 0.18s ease;
 }
 
 .wizard-step.active {
   display: block;
+  animation: slideStepForward 0.28s var(--ease-smooth);
 }
 
-@keyframes fadeStep {
-  from { opacity: 0; transform: translateX(8px); }
+.wizard-step.active.dir-back {
+  animation: slideStepBack 0.28s var(--ease-smooth);
+}
+
+@keyframes slideStepForward {
+  from { opacity: 0; transform: translateX(18px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes slideStepBack {
+  from { opacity: 0; transform: translateX(-18px); }
   to { opacity: 1; transform: translateX(0); }
 }
 
@@ -689,9 +864,13 @@ body.modal-open .bottom-dock {
   background: var(--surface-subtle);
   font-size: 12.5px;
   color: var(--text-secondary);
+  transition: transform 0.2s var(--ease-spring), background 0.18s ease, color 0.18s ease;
 }
 
-.soft-tag:active,
+.soft-tag:active {
+  transform: scale(0.92);
+}
+
 .soft-tag.active {
   background: var(--ink);
   color: #fff;
@@ -1296,7 +1475,7 @@ body.modal-open .bottom-dock {
   color: rgba(255, 255, 255, 0.45);
 }
 
-/* 极简深雾模拟来电界面 */
+/* 极简深雾模拟来电界面（含流动暖雾暗纹 + 同心声波涟漪） */
 .call-overlay {
   position: fixed;
   inset: 0;
@@ -1305,11 +1484,103 @@ body.modal-open .bottom-dock {
   flex-direction: column;
   align-items: center;
   justify-content: space-between;
-  padding: calc(var(--safe-top) + 64px) 28px calc(var(--safe-bottom) + 54px);
-  background: linear-gradient(180deg, #272325 0%, #1c191b 100%);
+  padding: calc(var(--safe-top) + 56px) 28px calc(var(--safe-bottom) + 52px);
+  background: linear-gradient(180deg, #272325 0%, #191618 100%);
   color: #fff;
   text-align: center;
   overflow-y: auto;
+  animation: callFadeIn 0.3s var(--ease-smooth);
+}
+
+@keyframes callFadeIn {
+  from { opacity: 0; transform: scale(1.03); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+.call-ambient {
+  position: fixed;
+  inset: -20%;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 30% 25%, rgba(212, 106, 106, 0.16), transparent 46%),
+    radial-gradient(circle at 75% 70%, rgba(164, 148, 196, 0.12), transparent 50%);
+  animation: ambientDrift 10s ease-in-out infinite alternate;
+}
+
+@keyframes ambientDrift {
+  from { transform: translate(-2%, -1%) scale(1); }
+  to { transform: translate(3%, 2%) scale(1.06); }
+}
+
+.call-top,
+.call-bottom-area {
+  position: relative;
+  z-index: 2;
+}
+
+.call-ripples {
+  position: relative;
+  width: 82px;
+  height: 82px;
+  margin: 0 auto 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ripple-core {
+  position: relative;
+  z-index: 2;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: rgba(255, 255, 255, 0.9);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.3s ease, opacity 0.3s ease;
+}
+
+.ripple-core svg {
+  width: 22px;
+  height: 22px;
+  animation: bellTilt 2.2s ease-in-out infinite;
+}
+
+@keyframes bellTilt {
+  0%, 100%, 40% { transform: rotate(0deg); }
+  10% { transform: rotate(12deg); }
+  20% { transform: rotate(-10deg); }
+  30% { transform: rotate(6deg); }
+}
+
+.ripple-ring {
+  position: absolute;
+  inset: 16px;
+  border-radius: 50%;
+  border: 1px solid rgba(228, 161, 161, 0.45);
+  animation: rippleSpread 2.4s cubic-bezier(0.2, 0.65, 0.35, 1) infinite;
+}
+
+.ripple-ring.r2 { animation-delay: 0.8s; }
+.ripple-ring.r3 { animation-delay: 1.6s; }
+
+@keyframes rippleSpread {
+  0% { transform: scale(1); opacity: 0.65; }
+  100% { transform: scale(2.15); opacity: 0; }
+}
+
+.call-overlay.is-muted .ripple-ring {
+  animation: none;
+  opacity: 0;
+  transform: scale(0.8);
+  transition: opacity 0.3s ease, transform 0.3s ease;
+}
+
+.call-overlay.is-muted .ripple-core svg {
+  animation: none;
 }
 
 .call-overlay[hidden] {
@@ -1381,6 +1652,12 @@ body.modal-open .bottom-dock {
   justify-content: center;
   gap: 8px;
   margin-bottom: 18px;
+  animation: snoozePopIn 0.26s var(--ease-spring);
+}
+
+@keyframes snoozePopIn {
+  from { opacity: 0; transform: translateY(10px) scale(0.94); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
 .snooze-options-bar[hidden] {
@@ -1394,6 +1671,12 @@ body.modal-open .bottom-dock {
   border: 1px solid rgba(255, 255, 255, 0.22);
   color: #fff;
   font-size: 12.5px;
+  transition: transform 0.18s var(--ease-spring), background 0.16s ease;
+}
+
+.snooze-chip:active {
+  transform: scale(0.92);
+  background: rgba(255, 255, 255, 0.25);
 }
 
 .call-actions {
@@ -1440,6 +1723,17 @@ body.modal-open .bottom-dock {
 .call-btn.answer .call-circle {
   background: var(--safe);
   color: #fff;
+  box-shadow: 0 0 0 0 rgba(78, 168, 123, 0.42);
+  animation: answerSoftPulse 1.8s ease-in-out infinite;
+}
+
+.call-overlay.is-muted .call-btn.answer .call-circle {
+  animation: none;
+}
+
+@keyframes answerSoftPulse {
+  0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(78, 168, 123, 0.42); }
+  50% { transform: scale(1.05); box-shadow: 0 0 0 14px rgba(78, 168, 123, 0); }
 }
 
 .call-btn-text {
@@ -1461,16 +1755,16 @@ body.modal-open .bottom-dock {
   background: #ffffff;
   border: 1px solid var(--border-strong);
   box-shadow: 0 18px 44px rgba(44, 40, 38, 0.14);
-  animation: dropIn 0.22s ease;
+  animation: springDrop 0.36s var(--ease-spring);
 }
 
 .sms-banner[hidden] {
   display: none;
 }
 
-@keyframes dropIn {
-  from { transform: translate(-50%, -20px); opacity: 0; }
-  to { transform: translate(-50%, 0); opacity: 1; }
+@keyframes springDrop {
+  0% { transform: translate(-50%, -28px) scale(0.94); opacity: 0; }
+  100% { transform: translate(-50%, 0) scale(1); opacity: 1; }
 }
 
 .sms-head {
@@ -1557,11 +1851,19 @@ body.modal-open .bottom-dock {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  animation: dropIn 0.2s ease;
+  animation: springDrop 0.34s var(--ease-spring);
 }
 
 .low-toast[hidden] {
   display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
 
 .low-toast-text {

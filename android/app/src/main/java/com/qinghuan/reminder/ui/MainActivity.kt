@@ -1,6 +1,8 @@
 package com.qinghuan.reminder.ui
 
 import android.Manifest
+import android.animation.ObjectAnimator
+import android.animation.ValueAnimator
 import android.app.AlarmManager
 import android.app.DatePickerDialog
 import android.app.Dialog
@@ -27,10 +29,13 @@ import android.speech.tts.Voice
 import android.text.Editable
 import android.text.InputType
 import android.text.TextWatcher
+import android.transition.TransitionManager
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.Window
 import android.view.WindowManager
+import android.view.animation.OvershootInterpolator
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import android.widget.CheckBox
@@ -283,6 +288,11 @@ class MainActivity : AppCompatActivity() {
         upcomingDot = View(this).apply {
             layoutParams = LinearLayout.LayoutParams(dp(8), dp(8)).apply { rightMargin = dp(8) }
         }
+        ObjectAnimator.ofFloat(upcomingDot, View.ALPHA, 1f, 0.3f, 1f).apply {
+            duration = 1800L
+            repeatCount = ValueAnimator.INFINITE
+            start()
+        }
         val upLabel = TextView(this).apply {
             text = "即将提醒"
             textSize = 12f
@@ -372,6 +382,14 @@ class MainActivity : AppCompatActivity() {
                 bottomMargin = dp(24)
             }
             setOnClickListener { openWizardSheet(null) }
+            setOnTouchListener { v, event ->
+                when (event.action) {
+                    MotionEvent.ACTION_DOWN -> v.animate().scaleX(0.93f).scaleY(0.93f).setDuration(120).start()
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL ->
+                        v.animate().scaleX(1f).scaleY(1f).setDuration(220).setInterpolator(OvershootInterpolator(1.6f)).start()
+                }
+                false
+            }
         }
         root.addView(addBtn)
 
@@ -484,8 +502,14 @@ class MainActivity : AppCompatActivity() {
                 topMargin = dp(2)
                 rightMargin = dp(12)
             }
-            setOnClickListener {
-                task.done = !task.done
+            setOnClickListener { v ->
+                val willDone = !task.done
+                if (willDone) {
+                    v.animate().scaleX(1.24f).scaleY(1.24f).setDuration(130).withEndAction {
+                        v.animate().scaleX(1f).scaleY(1f).setDuration(180).setInterpolator(OvershootInterpolator()).start()
+                    }.start()
+                }
+                task.done = willDone
                 if (task.done) {
                     task.triggered = true
                     task.completedAt = System.currentTimeMillis()
@@ -496,7 +520,10 @@ class MainActivity : AppCompatActivity() {
                     AlarmScheduler.scheduleTask(this@MainActivity, task)
                 }
                 store.updateTask(task)
-                renderTasks()
+                handler.postDelayed({
+                    TransitionManager.beginDelayedTransition(taskListContainer)
+                    renderTasks()
+                }, if (willDone) 180 else 0)
             }
         }
         topRow.addView(checkBtn)
@@ -505,6 +532,7 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             setOnClickListener {
+                TransitionManager.beginDelayedTransition(taskListContainer)
                 expandedTaskId = if (expandedTaskId == task.id) null else task.id
                 renderTasks()
             }
